@@ -198,9 +198,14 @@ object AppNotificationManager {
         toolName: String,
         argumentsJson: String,
         requiresAppReview: Boolean = false,
-    ) {
+    ): Boolean {
         ensureChannels(context)
-        if (!hasNotificationPermission(context)) return
+        if (!hasNotificationPermission(context)) return false
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = manager.getNotificationChannel(CHANNEL_APPROVAL) ?: return false
+        if (channel.importance == NotificationManager.IMPORTANCE_NONE ||
+            channel.group?.let { manager.getNotificationChannelGroup(it)?.isBlocked } == true
+        ) return false
 
         val compactArgs = argumentsJson.replace("\n", " ").trim().take(120)
         val bodyText = if (requiresAppReview) context.getString(R.string.release_approve_app)
@@ -233,7 +238,12 @@ object AppNotificationManager {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(false)
             .setOngoing(true)
-            .setContentIntent(launchMainPendingIntent(context))
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context, NOTIFICATION_ID_APPROVAL, MainActivity.reviewApprovalIntent(context, approvalId),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         if (!requiresAppReview) {
             builder.addAction(0, context.getString(R.string.tool_approve_once), actionPendingIntent(ToolApprovalActionReceiver.ACTION_ALLOW_ONCE, 9211))
@@ -241,9 +251,9 @@ object AppNotificationManager {
         }
         builder.addAction(0, context.getString(R.string.tool_deny), actionPendingIntent(ToolApprovalActionReceiver.ACTION_DENY, 9213))
 
-        runCatching {
+        return runCatching {
             postNotification(context, NOTIFICATION_ID_APPROVAL, builder.build())
-        }
+        }.isSuccess
     }
 
     fun cancelApprovalNotification(context: Context) {

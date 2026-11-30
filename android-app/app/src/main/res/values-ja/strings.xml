@@ -160,7 +160,7 @@
     <string name="perm_balanced">バランス</string>
     <string name="perm_balanced_summary">内蔵の読み取り専用ツールはそのまま実行します。ほかのツールは事前に確認します。</string>
     <string name="perm_turbo">自動実行</string>
-    <string name="perm_turbo_summary">ツールは既定で自動実行します。個別の許可が必要な場合は確認します。</string>
+    <string name="perm_turbo_summary">通常の Phone Use 操作は自動で実行されます。画面情報は選択したモデルサービスに送信される場合があります。機密性の高い画面では手動で操作します。</string>
 
     <!-- プラグインと記憶カードグラフ -->
     <string name="plugins_title">プラグインと記憶</string>
@@ -384,7 +384,9 @@
     <string name="perm_battery_title">バックグラウンド動作</string>
     <string name="perm_battery_on">バックグラウンド動作が許可されています。</string>
     <string name="perm_battery_off">Android のバッテリー設定でバックグラウンド動作を許可します。</string>
-    <string name="stream_awaiting_approval">確認を待っています。通知からも操作できます。</string>
+    <string name="stream_awaiting_approval">このチャットでの承認を待っています。</string>
+    <string name="approval_background_review">承認内容を確認</string>
+    <string name="approval_background_unavailable">バックグラウンドで承認を表示できなかったため、Moonswell はタスクを中断しました。このチャットから再試行できます。</string>
     <string name="stream_thinking">思考中…</string>
     <string name="stream_generating">応答生成中…</string>
     <string name="tool_request_exec">%1$s の使用を許可しますか？</string>
@@ -551,6 +553,7 @@
     <string name="keys_sync_models_count">モデル同期 (%1$d)</string>
     <string name="keys_field_name">名称</string>
     <string name="keys_field_new_key_hint">API キーを変更（任意）</string>
+    <string name="keys_field_required">API キー（必須）</string>
     <string name="keys_field_default_model">デフォルトモデル</string>
     <string name="keys_field_budget_hint">予算上限（USD・任意）</string>
     <string name="keys_field_block_exceed">予算の上限に達したらリクエストを停止</string>
@@ -667,7 +670,7 @@
     <string name="release_recipient_title">このサービスに送信しますか？</string>
     <string name="release_recipient_body">%1$s にこのチャットの内容と選んだ添付ファイルが送信されます。料金とデータはそのサービスが管理します。「設定 → プライバシーとデータ」で許可を取り消せます。</string>
     <string name="release_phone_title">Phone Use を許可しますか？</string>
-    <string name="release_phone_body">Moonswell は、ほかのアプリで画面の読み取り、スクリーンショットの撮影、タップ、文字入力ができます。許可した結果は %1$s に送信されます。ツールの許可は今回のみ、またはこのチャットで選べます。「停止」をタップすると手動で操作できます。</string>
+    <string name="release_phone_body">Moonswell は、ほかのアプリの画面を読み取り、スクリーンショットの撮影、タップ、文字入力ができます。画面情報は %1$s に送信される場合があります。チャットで「自動実行」を選ぶと、通常の Phone Use 操作を自動で実行します。「停止」をタップすると手動で操作できます。</string>
     <string name="release_tool_destination">ツールの結果は %1$s に送信されます。「設定 → プライバシーとデータ」で許可を取り消せます。</string>
     <string name="release_no_endpoint">送信前に選んだモデルサービス</string>
     <string name="settings_privacy_summary">データの送信先と権限を確認</string>

@@ -33,9 +33,9 @@ Moonswell 初始使用内置价格。手动刷新价格或调用相应工具时�
 
 ### Phone Use、相册和设备工具
 
-开启 Phone Use 后，Android 无障碍服务可以读取其他应用的屏幕内容、请求截图、点击或输入。授权后，屏幕摘要或截图可发送给当前模型。需要接手时，点击悬浮的「停止」。输入密码、验证码或付款信息时，可以先停止 Phone Use，再自己操作。
+开启 Phone Use 后，Android 无障碍服务可以读取其他应用的屏幕内容、请求截图、点击或输入。选择会话的「全自动」后，常规操作可自动执行，屏幕摘要或截图可发送给所选模型服务。其他模式仍会请求屏幕访问授权。遇到密码、验证码或付款等敏感界面时由你手动接管。你也可以随时点击悬浮的「停止」。
 
-在 Android 14 及以上，Moonswell 会检查当前窗口是否允许捕获，并在检查后立即释放临时图像。截图工具需单独授权。遇到受保护的窗口，或在 Android 11–13 上需要读取或操作其他应用窗口时，由你手动完成。其他应用的自绘界面有时没有可识别的敏感标记。
+在 Android 14 及以上，Moonswell 会检查当前窗口是否允许捕获，并在检查后立即释放临时图像。遇到受保护的窗口，或在 Android 11–13 上需要读取或操作其他应用窗口时，由你手动完成。其他应用的自绘界面有时没有可识别的敏感标记。
 
 相册工具可读取照片的名称、日期、相册和预览图，获准的候选缩略图可发给模型。使用按拍摄地点搜索时，照片坐标可能发给系统地理编码服务，搜索结果可包含地名或近似坐标。设备工具可按任务返回可启动的应用列表、设备状态或电池信息。
 
@@ -43,7 +43,7 @@ Moonswell 初始使用内置价格。手动刷新价格或调用相应工具时�
 
 ## 手机上保存什么
 
-Moonswell 使用 Android 的应用私有存储，保存会话、工具记录、用量和估算费用、密钥卡配置、导入的文件和页面图、记忆、技能、指令和偏好设置。API Key、MCP 令牌和搜索密钥使用由 Android Keystore 保护的 AES-GCM 密钥加密。会话正文、附件和记忆由 Android 的应用存储隔离保护。审批和任务通知可能显示工具名称或任务内容，锁屏预览可在 Android 通知设置中调整。网页浏览记录由浏览器管理。
+Moonswell 使用 Android 的应用私有存储，保存会话、工具记录、用量和估算费用、密钥卡配置、导入的文件和页面图、记忆、技能、指令和偏好设置。API Key、MCP 令牌和搜索密钥使用由 Android Keystore 保护的 AES-GCM 密钥加密。会话正文、附件和记忆由 Android 的应用存储隔离保护。审批和任务通知可能显示工具名称或任务内容，锁屏预览可在 Android 通知设置中调整。系统通知不可用时，已启用的 Phone Use 可在解锁屏幕上显示通用审批提醒。点按提醒会打开待审批会话。网页浏览记录由浏览器管理。
 
 本机资料通常保留到你删除对应条目或清除存储。为便于恢复，Moonswell 会保留上一次保存的会话与配置快照。删除单个会话后，快照可能仍包含该会话，已导入的附件副本和单独保存的用量记录也可能继续保留。1.0 的 Android 备份配置把应用私有数据排除在云端自动备份和系统设备迁移之外。
 
@@ -86,9 +86,9 @@ When you open an archived plugin in Termux, Moonswell checks the package name an
 
 #### Phone Use, photo library, and device tools
 
-With Phone Use enabled, Android accessibility can read another app’s visible content, request a screenshot, tap, or type. After approval, screen summaries or screenshots can go to the selected model. Tap the floating **Stop** button to take over. When entering passwords, verification codes, or payment details, you can stop Phone Use and continue yourself.
+With Phone Use enabled, Android accessibility can read another app’s visible content, request a screenshot, tap, or type. In **Turbo**, routine actions run automatically, and screen summaries or screenshots can go to the selected model service. Other modes still ask for screen access. You take over on sensitive screens such as passwords, verification codes, or payment. You can tap the floating **Stop** button at any time.
 
-On Android 14 and later, Moonswell checks whether Android permits capture of the current window and releases the temporary image as soon as the check finishes. The screenshot tool asks for separate approval. You handle protected windows and any step that needs access to another app’s window on Android 11–13. Custom screens in other apps can lack recognizable markers for sensitive content.
+On Android 14 and later, Moonswell checks whether Android permits capture of the current window and releases the temporary image as soon as the check finishes. You handle protected windows and any step that needs access to another app’s window on Android 11–13. Custom screens in other apps can lack recognizable markers for sensitive content.
 
 Photo library tools can read media names, dates, albums, and previews. With approval, candidate thumbnails can go to the model. Searching by capture location can send photo coordinates to the system geocoder and return place names or approximate coordinates. Device tools can return a list of launchable apps, device state, or battery information for the task.
 
@@ -96,7 +96,7 @@ External services can generally see connection details such as your IP address a
 
 ### Data stored on your phone
 
-Moonswell uses Android’s private app storage for chats, tool records, usage and estimated costs, key card settings, imported files and page images, memory, skills, instructions, and preferences. API keys, MCP tokens, and search keys are encrypted with an AES-GCM key protected by Android Keystore. Android’s app storage isolation protects chat text, attachments, and memories. Approval and task notifications can show a tool name or task details. Android’s notification settings control lock screen previews. Your browser manages its own history.
+Moonswell uses Android’s private app storage for chats, tool records, usage and estimated costs, key card settings, imported files and page images, memory, skills, instructions, and preferences. API keys, MCP tokens, and search keys are encrypted with an AES-GCM key protected by Android Keystore. Android’s app storage isolation protects chat text, attachments, and memories. Approval and task notifications can show a tool name or task details. Android’s notification settings control lock screen previews. When notifications are unavailable, the enabled Phone Use service can display a generic approval reminder on the unlocked screen. Tapping it opens the chat with the pending approval. Your browser manages its own history.
 
 Local data generally stays on your phone until you delete the item or clear app storage. Moonswell keeps the previous snapshot of chats and settings for local recovery. After you delete a chat, it can remain in that snapshot, and copies of imported files and separate usage records can still be present. The 1.0 backup configuration excludes private app data from Android cloud backup and system device-to-device transfer.
 

@@ -1,6 +1,8 @@
 package com.antigravity.companion
 
+import com.antigravity.companion.data.ApiKeyCard
 import com.antigravity.companion.data.PermissionTemplate
+import com.antigravity.companion.data.ProviderType
 import com.antigravity.companion.data.ToolPermissionOverride
 import com.antigravity.companion.harness.ToolPermissionOutcome
 import com.antigravity.companion.harness.ToolPermissionPolicy
@@ -22,16 +24,68 @@ class ReleasePrivacyTest {
         assertFalse(PhoneUseGuard.inspect("dev.moonflow.fixture", listOf("Weather forecast")).isSensitive)
     }
 
-    @Test fun screenAccessRequiresSeparateConsentInEveryPolicy() {
-        for (name in listOf("phone_ui_tree", "phone_wait", "phone_screenshot", "device_launch_app")) {
+    @Test fun fullAutoCoversRoutinePhoneUseInPrimarySession() {
+        val routineTools = listOf(
+            "device_launch_app", "phone_ui_tree", "phone_screenshot", "phone_tap_text",
+            "phone_tap", "phone_swipe", "phone_type_text", "phone_global_action",
+            "phone_wait", "phone_request_user_handoff",
+        )
+        for (name in routineTools) {
             assertTrue(ReleasePrivacy.protectedTool(name))
             for (template in PermissionTemplate.entries) {
-                val base = ToolPermissionPolicy.evaluate(template, name, setOf(name))
-                assertEquals(ToolPermissionOutcome.ASK, ToolPermissionPolicy.forRecipient(base, true, false, null))
-                assertEquals(ToolPermissionOutcome.ALLOW, ToolPermissionPolicy.forRecipient(base, true, true, null))
-                assertEquals(ToolPermissionOutcome.DENY, ToolPermissionPolicy.forRecipient(ToolPermissionOutcome.DENY, true, true, ToolPermissionOverride.DENY))
+                val policy = ToolPermissionPolicy.evaluate(template, name, emptySet())
+                val automatic = ToolPermissionPolicy.usesAutomaticPhoneUse(template, name, subSessionDepth = 0)
+                val expected = if (template == PermissionTemplate.TURBO) ToolPermissionOutcome.ALLOW else ToolPermissionOutcome.ASK
+                assertEquals(name, expected, ToolPermissionPolicy.forRecipient(policy, true, false, null, automatic))
             }
+            assertFalse(ToolPermissionPolicy.usesAutomaticPhoneUse(PermissionTemplate.TURBO, name, subSessionDepth = 1))
         }
+
+        for (name in listOf("mcp__example__write", "gallery_search_media", "web_fetch_page", "phone_future_tool")) {
+            assertTrue(ReleasePrivacy.protectedTool(name))
+            assertFalse(ToolPermissionPolicy.usesAutomaticPhoneUse(PermissionTemplate.TURBO, name, subSessionDepth = 0))
+            assertEquals(
+                ToolPermissionOutcome.ASK,
+                ToolPermissionPolicy.forRecipient(ToolPermissionOutcome.ALLOW, true, false, null),
+            )
+        }
+    }
+
+    @Test fun fullAutoPreservesExplicitRestrictionsAndSensitiveScreenDecision() {
+        val name = "phone_type_text"
+        for ((override, expected) in listOf(
+            ToolPermissionOverride.ASK to ToolPermissionOutcome.ASK,
+            ToolPermissionOverride.DENY to ToolPermissionOutcome.DENY,
+        )) {
+            val base = ToolPermissionPolicy.evaluate(PermissionTemplate.TURBO, name, emptySet(), mapOf(name to override))
+            assertEquals(expected, ToolPermissionPolicy.forRecipient(base, true, true, override, automaticPhoneUse = true))
+        }
+        val sensitive = ToolPermissionPolicy.evaluate(
+            PermissionTemplate.TURBO, name, setOf(name),
+            overrides = mapOf(name to ToolPermissionOverride.ALLOW),
+            forceAskForSensitiveScreen = true,
+        )
+        assertEquals(
+            ToolPermissionOutcome.ASK,
+            ToolPermissionPolicy.forRecipient(sensitive, true, true, null, automaticPhoneUse = true),
+        )
+    }
+
+    @Test fun apiKeyCanOnlyBeReusedAtTheSameModelEndpoint() {
+        val card = ApiKeyCard(
+            id = "test-card",
+            label = "Test",
+            provider = ProviderType.OPENAI,
+            baseUrl = "https://example.test/v1",
+            encryptedApiKey = "encrypted-placeholder",
+            keyHint = "••••",
+        )
+        assertEquals(card.encryptedApiKey, card.reusableEncryptedKey(ProviderType.OPENAI, " https://example.test/v1/ "))
+        assertNull(card.reusableEncryptedKey(ProviderType.OPENAI, "https://example.test/v1/responses"))
+        assertNull(card.reusableEncryptedKey(ProviderType.ANTHROPIC, card.baseUrl))
+        assertNull(card.copy(encryptedApiKey = "").reusableEncryptedKey(card.provider, card.baseUrl))
+        val defaultCard = card.copy(baseUrl = ProviderType.OPENAI.defaultBaseUrl)
+        assertEquals(card.encryptedApiKey, defaultCard.reusableEncryptedKey(ProviderType.OPENAI, " "))
     }
 
     @Test fun grantIsBoundToToolConversationAndBothRecipients() {

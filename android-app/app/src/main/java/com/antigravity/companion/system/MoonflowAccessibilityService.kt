@@ -155,6 +155,23 @@ class MoonflowAccessibilityService : AccessibilityService() {
             runCatching { context.applicationContext.startActivity(intent) }
         }
 
+        fun showApprovalReminder(approvalId: String): Boolean {
+            val service = instance ?: return false
+            if (!service.getSystemService(android.os.PowerManager::class.java).isInteractive ||
+                service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+            ) return false
+            return service.overlayController?.showApprovalReminder(approvalId) {
+                val pending = AgentExecutionManager.state.value.pendingApproval
+                if (pending?.id == approvalId) {
+                    runCatching { service.startActivity(MainActivity.reviewApprovalIntent(service, approvalId)) }
+                }
+            } ?: false
+        }
+
+        fun hideApprovalReminder() {
+            instance?.overlayController?.hideApprovalReminder()
+        }
+
         private fun beginPhoneUseSession(statusText: String, provider: ProviderType?) {
             val svc = instance ?: return
             _phoneUseActive.value = true
@@ -453,12 +470,16 @@ class MoonflowAccessibilityService : AccessibilityService() {
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF && _phoneUseActive.value) {
-                triggerEmergencyKill(
-                    context = this@MoonflowAccessibilityService,
-                    reason = getString(R.string.phone_status_screen_off),
-                    returnToApp = false,
-                )
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                if (_phoneUseActive.value) {
+                    triggerEmergencyKill(
+                        context = this@MoonflowAccessibilityService,
+                        reason = getString(R.string.phone_status_screen_off),
+                        returnToApp = false,
+                    )
+                } else {
+                    AgentExecutionManager.refreshApprovalReminder(this@MoonflowAccessibilityService)
+                }
             }
         }
     }
@@ -515,10 +536,14 @@ class MoonflowAccessibilityService : AccessibilityService() {
         activeHandoffDeferred?.complete(UserHandoffDecision.ABORT)
         activeHandoffDeferred = null
         overlayController?.hide(immediate = true)
+        overlayController?.hideApprovalReminder()
         overlayController = null
         _phoneUseActive.value = false
         _serviceConnected.value = false
-        if (instance === this) instance = null
+        if (instance === this) {
+            instance = null
+            AgentExecutionManager.refreshApprovalReminder(this)
+        }
     }
 
     private fun physicalScreenSize(): Pair<Int, Int> {

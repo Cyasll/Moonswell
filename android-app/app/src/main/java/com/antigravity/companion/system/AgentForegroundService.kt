@@ -1,71 +1,85 @@
 package com.antigravity.companion.system
 
-import com.antigravity.companion.BuildConfig
-
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.antigravity.companion.R
 
-/**
- * Lightweight Android 14/15 `dataSync` foreground service that keeps active Agent turns
- * and multi-round tool calls alive when Moonswell moves to the background or the screen locks.
- */
+/** Keeps active Agent turns alive when Moonswell moves into the background. */
 class AgentForegroundService : Service() {
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        val defaultStatus = getString(R.string.notif_bg_processing_default)
-        val status = intent?.getStringExtra(EXTRA_STATUS_TEXT)?.ifBlank { defaultStatus } ?: defaultStatus
-        val notification = AppNotificationManager.buildBackgroundProgressNotification(this, status)
-
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ServiceCompat.startForeground(
-                    this,
-                    AppNotificationManager.NOTIFICATION_ID_BACKGROUND,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-                )
-            } else {
-                startForeground(AppNotificationManager.NOTIFICATION_ID_BACKGROUND, notification)
-            }
+        startPending = false
+        val status = requestedStatus
+        // Android expects promotion even when the turn has already finished.
+        if (showStatus(status) && status != null) {
+            foregroundService = this
+        } else {
+            finish()
         }
         return START_NOT_STICKY
     }
 
+    override fun onDestroy() {
+        if (foregroundService === this) foregroundService = null
+        super.onDestroy()
+    }
+
+    private fun showStatus(status: String?): Boolean {
+        val text = status?.takeIf { it.isNotBlank() } ?: getString(R.string.notif_bg_processing_default)
+        return runCatching {
+            ServiceCompat.startForeground(
+                this,
+                AppNotificationManager.NOTIFICATION_ID_BACKGROUND,
+                AppNotificationManager.buildBackgroundProgressNotification(this, text),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        }.onFailure { Log.w(TAG, "Could not promote the Agent service", it) }.isSuccess
+    }
+
+    private fun finish() {
+        if (foregroundService === this) foregroundService = null
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     companion object {
-        private const val ACTION_UPDATE = "${BuildConfig.APPLICATION_ID}.action.FGS_UPDATE"
-        private const val ACTION_STOP = "${BuildConfig.APPLICATION_ID}.action.FGS_STOP"
-        private const val EXTRA_STATUS_TEXT = "extra_status_text"
+        private const val TAG = "AgentForegroundService"
+        private val mainHandler = Handler(Looper.getMainLooper())
+
+        // These fields and all service lifecycle callbacks are confined to the main thread.
+        private var requestedStatus: String? = null
+        private var startPending = false
+        private var foregroundService: AgentForegroundService? = null
 
         fun startOrUpdate(context: Context, statusText: String) {
-            val intent = Intent(context, AgentForegroundService::class.java).apply {
-                action = ACTION_UPDATE
-                putExtra(EXTRA_STATUS_TEXT, statusText)
-            }
-            runCatching {
-                ContextCompat.startForegroundService(context, intent)
+            val appContext = context.applicationContext
+            mainHandler.post {
+                requestedStatus = statusText
+                val service = foregroundService
+                if (service != null) {
+                    service.showStatus(statusText)
+                } else if (!startPending) {
+                    startPending = runCatching {
+                        ContextCompat.startForegroundService(appContext, Intent(appContext, AgentForegroundService::class.java))
+                    }.onFailure { Log.w(TAG, "Could not start the Agent service", it) }.isSuccess
+                }
             }
         }
 
-        fun stop(context: Context) {
-            val intent = Intent(context, AgentForegroundService::class.java).apply {
-                action = ACTION_STOP
+        fun stop() {
+            mainHandler.post {
+                requestedStatus = null
+                foregroundService?.finish()
             }
-            runCatching { context.stopService(intent) }
         }
     }
 }

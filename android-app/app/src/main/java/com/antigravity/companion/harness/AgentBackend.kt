@@ -19,6 +19,7 @@ import com.antigravity.companion.data.ToolCallRecord
 import com.antigravity.companion.data.ToolPermissionOverride
 import com.antigravity.companion.data.TurnUsageStats
 import com.antigravity.companion.data.VaultRepository
+import com.antigravity.companion.data.VaultSnapshot
 import com.antigravity.companion.data.WorkspaceDocsRepository
 import com.antigravity.companion.system.AppNotificationManager
 import com.antigravity.companion.system.AttachmentStorage
@@ -128,6 +129,17 @@ object ToolPermissionPolicy {
         "phone_global_action",
     )
 
+    private val AUTOMATIC_PHONE_USE_TOOLS = PHONE_ACTUATOR_TOOLS + setOf(
+        "device_launch_app",
+        "phone_ui_tree",
+        "phone_screenshot",
+        "phone_wait",
+        "phone_request_user_handoff",
+    )
+
+    fun usesAutomaticPhoneUse(template: PermissionTemplate, toolName: String, subSessionDepth: Int): Boolean =
+        template == PermissionTemplate.TURBO && subSessionDepth == 0 && toolName in AUTOMATIC_PHONE_USE_TOOLS
+
     fun evaluate(
         template: PermissionTemplate,
         toolName: String,
@@ -158,9 +170,15 @@ object ToolPermissionPolicy {
         }
     }
 
-    fun forRecipient(policy: ToolPermissionOutcome, restricted: Boolean, hasGrant: Boolean, override: ToolPermissionOverride?): ToolPermissionOutcome =
+    fun forRecipient(
+        policy: ToolPermissionOutcome,
+        restricted: Boolean,
+        hasGrant: Boolean,
+        override: ToolPermissionOverride?,
+        automaticPhoneUse: Boolean = false,
+    ): ToolPermissionOutcome =
         when {
-            policy == ToolPermissionOutcome.DENY -> ToolPermissionOutcome.DENY
+            automaticPhoneUse || policy == ToolPermissionOutcome.DENY -> policy
             restricted && !hasGrant -> ToolPermissionOutcome.ASK
             restricted && override != ToolPermissionOverride.ASK -> ToolPermissionOutcome.ALLOW
             else -> policy
@@ -184,8 +202,6 @@ interface AgentBackend {
         userText: String,
         card: ApiKeyCard,
         modelId: String,
-        enabledSkills: List<SkillEntry>,
-        enabledMcpServers: List<McpServerConfig>,
         explicitDirectives: String = "",
         userAttachments: List<com.antigravity.companion.data.ChatAttachment> = emptyList(),
     ): Flow<HarnessEvent>
@@ -200,8 +216,6 @@ class AcpPreviewBackend : AgentBackend {
         userText: String,
         card: ApiKeyCard,
         modelId: String,
-        enabledSkills: List<SkillEntry>,
-        enabledMcpServers: List<McpServerConfig>,
         explicitDirectives: String,
         userAttachments: List<com.antigravity.companion.data.ChatAttachment>,
     ): Flow<HarnessEvent> = flow {
@@ -417,8 +431,6 @@ class DirectApiHarnessBackend(
         userText: String,
         card: ApiKeyCard,
         modelId: String,
-        enabledSkills: List<SkillEntry>,
-        enabledMcpServers: List<McpServerConfig>,
         explicitDirectives: String,
         userAttachments: List<ChatAttachment>,
     ): Flow<HarnessEvent> = runTurnInternal(
@@ -426,8 +438,6 @@ class DirectApiHarnessBackend(
         userText = userText,
         card = card,
         modelId = modelId,
-        enabledSkills = enabledSkills,
-        enabledMcpServers = enabledMcpServers,
         subSessionDepth = if (session.isSubSession) 1 else 0,
         explicitDirectives = explicitDirectives,
         userAttachments = userAttachments,
@@ -438,8 +448,6 @@ class DirectApiHarnessBackend(
         userText: String,
         card: ApiKeyCard,
         modelId: String,
-        enabledSkills: List<SkillEntry>,
-        enabledMcpServers: List<McpServerConfig>,
         subSessionDepth: Int,
         explicitDirectives: String = "",
         userAttachments: List<ChatAttachment> = emptyList(),
@@ -461,14 +469,13 @@ class DirectApiHarnessBackend(
             return@flow
         }
 
-        val initialActiveNames = collectActiveTools(enabledMcpServers).map { it.name }.toSet()
-        val systemPrompt = buildSystemPrompt(
-            enabledSkills = enabledSkills,
+        fun systemPromptFor(snapshot: VaultSnapshot, toolNames: Set<String>) = buildSystemPrompt(
+            enabledSkills = snapshot.skills.filter { it.enabled },
             compactedSummary = session.compactedSummary,
             attachedAgentDocNames = session.attachedAgentDocNames,
             isSubSession = subSessionDepth > 0,
-            generativeUiEnabled = "ui_generative_render" in initialActiveNames,
-            phoneUseEnabled = initialActiveNames.any { it.startsWith("phone_") },
+            generativeUiEnabled = "ui_generative_render" in toolNames,
+            phoneUseEnabled = toolNames.any { it.startsWith("phone_") },
             explicitDirectives = explicitDirectives,
         )
 
@@ -522,13 +529,13 @@ class DirectApiHarnessBackend(
                 round++
                 lastRoundRanTools = false
 
-                val liveMcps = vault.state.value.mcpServers.filter { it.enabled }.ifEmpty { enabledMcpServers }
-                val liveSkills = vault.state.value.skills.filter { it.enabled }.ifEmpty { enabledSkills }
+                val roundSnapshot = vault.state.value
                 // Child sub-sessions cannot recursively spawn more sub-sessions (depth limit = 1)
-                val activeTools = collectActiveTools(liveMcps).let { list ->
+                val activeTools = collectActiveTools(roundSnapshot.mcpServers).let { list ->
                     if (subSessionDepth > 0) list.filterNot { it.name == "subsession_spawn" } else list
                 }
                 val activeToolNames = activeTools.map { it.name }.toSet()
+                val systemPrompt = systemPromptFor(roundSnapshot, activeToolNames)
 
                 val roundText = StringBuilder()
                 val roundToolCalls = mutableListOf<WireToolCall>()
@@ -703,8 +710,7 @@ class DirectApiHarnessBackend(
                                     currentSession = session,
                                     card = card,
                                     modelId = modelId,
-                                    enabledSkills = liveSkills,
-                                    enabledMcpServers = liveMcps,
+                                    roundSnapshot = roundSnapshot,
                                     subSessionDepth = subSessionDepth,
                                 )
                                 val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
@@ -748,7 +754,7 @@ class DirectApiHarnessBackend(
                         argumentsJson = tc.argumentsJson,
                     )
 
-                    if (tc.name !in activeToolNames) {
+                    if (tc.name !in activeToolNames || !isToolRegistered(vault.state.value, tc.name)) {
                         val blocked = baseRecord.copy(
                             resultText = "工具未在插件中心登记或已关闭 (${tc.name})",
                             isError = true,
@@ -784,8 +790,8 @@ class DirectApiHarnessBackend(
                     )
 
                     val restricted = ReleasePrivacy.protectedTool(tc.name)
-                    val server = liveMcps.firstOrNull { tc.name.startsWith("mcp__${it.id}__") }
-                    val archive = server?.archiveId?.let { id -> vault.state.value.mcpArchives.find { it.id == id } }
+                    val server = roundSnapshot.mcpServers.firstOrNull { tc.name.startsWith("mcp__${it.id}__") }
+                    val archive = server?.archiveId?.let { id -> roundSnapshot.mcpArchives.find { it.id == id } }
                     val destinations = when (tc.name) {
                         "web_fetch_page" -> listOfNotNull(runCatching { json.parseToJsonElement(tc.argumentsJson).jsonObject["url"]?.jsonPrimitive?.contentOrNull }.getOrNull())
                         "web_search" -> listOfNotNull(
@@ -804,7 +810,13 @@ class DirectApiHarnessBackend(
                     val recipient = (listOf(card.baseUrl) + destinations).map(ReleasePrivacy::recipient)
                         .filter { it.isNotBlank() }.distinct().joinToString(" · ")
                     val scopedGrant = ReleasePrivacy.hasToolGrant(session.id, card.baseUrl, tc.name, operationTarget)
-                    val outcome = ToolPermissionPolicy.forRecipient(originalOutcome, restricted, scopedGrant, toolOverrides[tc.name])
+                    val override = toolOverrides[tc.name]
+                    val automaticPhoneUse = ToolPermissionPolicy.usesAutomaticPhoneUse(
+                        session.permissionTemplate, tc.name, subSessionDepth,
+                    )
+                    val outcome = ToolPermissionPolicy.forRecipient(
+                        originalOutcome, restricted, scopedGrant, override, automaticPhoneUse,
+                    )
                     if (outcome == ToolPermissionOutcome.DENY) {
                         val denied = baseRecord.copy(
                             resultText = "已被当前会话权限策略禁止 (${tc.name})",
@@ -824,11 +836,13 @@ class DirectApiHarnessBackend(
                         continue
                     }
 
-                    val reviewTarget = if (outcome == ToolPermissionOutcome.ASK && tc.name.startsWith("phone_")) {
+                    val directHandoff = automaticPhoneUse && sensitiveForceAsk && override != ToolPermissionOverride.ASK
+                    val requiresReview = outcome == ToolPermissionOutcome.ASK && !directHandoff
+                    val reviewTarget = if (requiresReview && tc.name.startsWith("phone_")) {
                         MoonflowAccessibilityService.foregroundPackage()?.takeIf { it != appContext.packageName }
                     } else null
 
-                    if (outcome == ToolPermissionOutcome.ASK) {
+                    if (requiresReview) {
                         if (subSessionDepth > 0) {
                             val blocked = baseRecord.copy(
                                 resultText = "只读子会话不可未经主会话授权直接执行受限工具 (${tc.name})",
@@ -937,8 +951,7 @@ class DirectApiHarnessBackend(
                             currentSession = session,
                             card = card,
                             modelId = modelId,
-                            enabledSkills = liveSkills,
-                            enabledMcpServers = liveMcps,
+                            roundSnapshot = roundSnapshot,
                             subSessionDepth = subSessionDepth,
                         )
                     }
@@ -1019,7 +1032,7 @@ class DirectApiHarnessBackend(
                         card = card,
                         apiKey = apiKey,
                         modelId = modelId,
-                        systemPrompt = systemPrompt,
+                        systemPrompt = systemPromptFor(vault.state.value, emptySet()),
                         messages = wrapMessages,
                         tools = emptyList(),
                         thinkingLevel = effectiveLevel,
@@ -1088,15 +1101,21 @@ class DirectApiHarnessBackend(
         )
     }
 
+    private fun isToolRegistered(snapshot: VaultSnapshot, name: String): Boolean =
+        collectActiveTools(snapshot.mcpServers).any { it.name == name }
+
     private suspend fun executeTool(
         call: WireToolCall,
         currentSession: ChatSession,
         card: ApiKeyCard,
         modelId: String,
-        enabledSkills: List<SkillEntry>,
-        enabledMcpServers: List<McpServerConfig>,
+        roundSnapshot: VaultSnapshot,
         subSessionDepth: Int,
     ): Result<ToolExecOutput> {
+        val liveSnapshot = vault.state.value
+        if (!isToolRegistered(liveSnapshot, call.name)) {
+            return Result.failure(IllegalStateException("Tool is disabled or unavailable: ${call.name}"))
+        }
         val args = runCatching {
             json.parseToJsonElement(call.argumentsJson.ifBlank { "{}" }).jsonObject
         }.getOrDefault(JsonObject(emptyMap()))
@@ -1156,8 +1175,6 @@ class DirectApiHarnessBackend(
                     userText = instruction,
                     card = card,
                     modelId = subModel,
-                    enabledSkills = enabledSkills,
-                    enabledMcpServers = enabledMcpServers,
                     subSessionDepth = subSessionDepth + 1,
                 ).collect { ev ->
                     when (ev) {
@@ -1427,7 +1444,7 @@ class DirectApiHarnessBackend(
 
             call.name == "skill_read" -> runCatching {
                 val targetName = args["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                val found = enabledSkills.firstOrNull { it.name.equals(targetName, ignoreCase = true) }
+                val found = liveSnapshot.skills.firstOrNull { it.enabled && it.name.equals(targetName, ignoreCase = true) }
                     ?: error("未找到已启用的 Skill: $targetName")
                 ToolExecOutput("# ${found.name}\n${found.bodyMarkdown}")
             }
@@ -1720,13 +1737,24 @@ class DirectApiHarnessBackend(
                 if (sepIdx <= 0) return Result.failure(IllegalArgumentException("非法 MCP 工具名: ${call.name}"))
                 val serverId = rest.substring(0, sepIdx)
                 val remoteTool = rest.substring(sepIdx + 2)
-                val server = enabledMcpServers.firstOrNull { it.id == serverId && it.enabled }
+                val server = liveSnapshot.mcpServers.firstOrNull { it.id == serverId && it.enabled }
                     ?: return Result.failure(IllegalStateException("MCP Server 未启用: $serverId"))
+                val advertisedServer = roundSnapshot.mcpServers.firstOrNull { it.id == serverId }
+                if (advertisedServer == null || server.url != advertisedServer.url || server.archiveId != advertisedServer.archiveId ||
+                    server.encryptedBearerToken != advertisedServer.encryptedBearerToken
+                ) {
+                    return Result.failure(IllegalStateException("MCP connection changed after the tool was requested: $serverId"))
+                }
 
                 if (server.url.startsWith("declarative://") && !server.archiveId.isNullOrBlank()) {
-                    val archive = vault.state.value.mcpArchives.firstOrNull { it.id == server.archiveId }
+                    val archive = liveSnapshot.mcpArchives.firstOrNull { it.id == server.archiveId }
                     val spec = archive?.declarativeTools?.firstOrNull { it.name == remoteTool }
                         ?: return Result.failure(IllegalStateException("未找到声明式工具定义: $remoteTool"))
+                    val advertisedSpec = roundSnapshot.mcpArchives.firstOrNull { it.id == server.archiveId }
+                        ?.declarativeTools?.firstOrNull { it.name == remoteTool }
+                    if (spec != advertisedSpec) {
+                        return Result.failure(IllegalStateException("MCP tool changed after it was requested: $remoteTool"))
+                    }
                     GitHubMcpInstaller.callDeclarativeTool(spec, call.argumentsJson).map { ToolExecOutput(it) }
                 } else {
                     val token = vault.decryptMcpToken(server)

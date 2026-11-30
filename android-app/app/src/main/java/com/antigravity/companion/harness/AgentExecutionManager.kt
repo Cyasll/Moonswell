@@ -1,14 +1,15 @@
 package com.antigravity.companion.harness
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.antigravity.companion.R
 import com.antigravity.companion.data.ApiKeyCard
 import com.antigravity.companion.data.ChatAttachment
 import com.antigravity.companion.data.ChatMessage
 import com.antigravity.companion.data.ChatSession
-import com.antigravity.companion.data.McpServerConfig
 import com.antigravity.companion.data.MessageRole
 import com.antigravity.companion.data.ProviderType
-import com.antigravity.companion.data.SkillEntry
 import com.antigravity.companion.data.ToolCallRecord
 import com.antigravity.companion.data.TurnUsageStats
 import com.antigravity.companion.data.VaultRepository
@@ -50,8 +51,40 @@ object AgentExecutionManager {
     private val _state = MutableStateFlow(AgentRuntimeState())
     val state: StateFlow<AgentRuntimeState> = _state.asStateFlow()
 
-    @Volatile
-    var isAppInForeground: Boolean = true
+    private var isAppInForeground = true
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Synchronized
+    fun onAppVisibilityChanged(context: Context, visible: Boolean) {
+        isAppInForeground = visible
+        refreshApprovalReminder(context)
+    }
+
+    fun refreshApprovalReminder(context: Context) {
+        val appContext = context.applicationContext
+        mainHandler.post {
+            synchronized(this) {
+                val pending = _state.value.pendingApproval
+                if (pending == null) {
+                    AppNotificationManager.cancelApprovalNotification(appContext)
+                    MoonflowAccessibilityService.hideApprovalReminder()
+                    return@synchronized
+                }
+                val notificationPosted = AppNotificationManager.showToolApprovalNotification(
+                    context = appContext,
+                    approvalId = pending.id,
+                    toolName = pending.record.name,
+                    argumentsJson = pending.record.argumentsJson,
+                    requiresAppReview = pending.recipient != null,
+                )
+                if (isAppInForeground || notificationPosted) {
+                    MoonflowAccessibilityService.hideApprovalReminder()
+                } else if (!MoonflowAccessibilityService.showApprovalReminder(pending.id)) {
+                    stopActiveTurn(appContext, appContext.getString(R.string.approval_background_unavailable))
+                }
+            }
+        }
+    }
 
     private class Turn(val vault: VaultRepository, val modelId: String, val provider: ProviderType) {
         var job: Job? = null
@@ -78,8 +111,6 @@ object AgentExecutionManager {
         userText: String,
         card: ApiKeyCard,
         modelId: String,
-        enabledSkills: List<SkillEntry>,
-        enabledMcpServers: List<McpServerConfig>,
         explicitDirectives: String = "",
         userAttachments: List<ChatAttachment> = emptyList(),
     ) {
@@ -108,8 +139,6 @@ object AgentExecutionManager {
                     userText = userText,
                     card = card,
                     modelId = modelId,
-                    enabledSkills = enabledSkills,
-                    enabledMcpServers = enabledMcpServers,
                     explicitDirectives = explicitDirectives,
                     userAttachments = userAttachments,
                 ).collect { ev ->
@@ -136,13 +165,7 @@ object AgentExecutionManager {
                             is HarnessEvent.ApprovalRequired -> {
                                 _state.update { it.copy(pendingApproval = ev.pending) }
                                 AgentForegroundService.startOrUpdate(appContext, "等待权限确认：${ev.pending.record.name}")
-                                AppNotificationManager.showToolApprovalNotification(
-                                    context = appContext,
-                                    approvalId = ev.pending.id,
-                                    toolName = ev.pending.record.name,
-                                    argumentsJson = ev.pending.record.argumentsJson,
-                                    requiresAppReview = ev.pending.recipient != null,
-                                )
+                                refreshApprovalReminder(appContext)
                             }
 
                             is HarnessEvent.ToolStarted -> {
@@ -169,7 +192,7 @@ object AgentExecutionManager {
                                     )
                                 }
                                 if (_state.value.pendingApproval == null) {
-                                    AppNotificationManager.cancelApprovalNotification(appContext)
+                                    refreshApprovalReminder(appContext)
                                 }
                             }
 
@@ -226,8 +249,8 @@ object AgentExecutionManager {
             } finally {
                 withTurn(turn) {
                     _state.value.pendingApproval?.deferred?.complete(ToolApprovalDecision.DENY)
-                    AppNotificationManager.cancelApprovalNotification(appContext)
-                    AgentForegroundService.stop(appContext)
+                    refreshApprovalReminder(appContext)
+                    AgentForegroundService.stop()
                     MoonflowAccessibilityService.endPhoneUseSession()
 
                     val err = _state.value.errorBanner
@@ -271,8 +294,8 @@ object AgentExecutionManager {
     ) {
         val pending = _state.value.pendingApproval ?: return
         if (approvalId != null && pending.id != approvalId) return
-        AppNotificationManager.cancelApprovalNotification(context)
         _state.update { it.copy(pendingApproval = null) }
+        refreshApprovalReminder(context)
         pending.deferred.complete(decision)
     }
 
@@ -297,11 +320,11 @@ object AgentExecutionManager {
 
         val pending = snap.pendingApproval
         pending?.deferred?.complete(ToolApprovalDecision.DENY)
-        AppNotificationManager.cancelApprovalNotification(context)
         MoonflowAccessibilityService.endPhoneUseSession()
+        refreshApprovalReminder(context)
         activeTurn = null
         turn.job?.cancel()
-        AgentForegroundService.stop(context)
+        AgentForegroundService.stop()
         _state.value = AgentRuntimeState()
     }
 

@@ -144,6 +144,8 @@ fun AntigravityApp(
     vault: VaultRepository,
     pricingRepo: ModelPricingRepository,
     onSystemBarDarkThemeChanged: (Boolean) -> Unit,
+    approvalReviewId: String?,
+    onApprovalReviewOpened: () -> Unit,
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -219,6 +221,13 @@ fun AntigravityApp(
                     }
                     launchSingleTop = true
                     restoreState = true
+                }
+            }
+
+            LaunchedEffect(approvalReviewId, backStackEntry) {
+                if (approvalReviewId != null && backStackEntry != null) {
+                    if (currentRoute != Routes.WORKSPACE) navigateTopLevel(Routes.WORKSPACE)
+                    onApprovalReviewOpened()
                 }
             }
 

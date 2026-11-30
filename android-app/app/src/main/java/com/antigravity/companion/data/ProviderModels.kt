@@ -59,7 +59,7 @@ enum class ProviderType(
 enum class PermissionTemplate(val id: String, val label: String, val summary: String) {
     STRICT("strict", "严格审核", "所有工具均需人工确认"),
     BALANCED("balanced", "平衡模式", "只读放行，写入与外发需确认"),
-    TURBO("turbo", "全自动", "免审核直接执行工具");
+    TURBO("turbo", "全自动", "常规 Phone Use 自动运行，遇到敏感界面时手动接管");
 
     companion object {
         fun fromId(id: String?): PermissionTemplate = entries.firstOrNull { it.id == id } ?: STRICT
@@ -82,6 +82,9 @@ enum class ToolPermissionOverride(val id: String, val label: String) {
     DENY("deny", "禁止"),
 }
 
+internal fun ProviderType.normalizeModelEndpoint(baseUrl: String): String =
+    baseUrl.trim().ifBlank { defaultBaseUrl }.trimEnd('/')
+
 @Serializable
 data class ApiKeyCard(
     val id: String,
@@ -97,6 +100,13 @@ data class ApiKeyCard(
     val selectedModelId: String = provider.defaultModels.firstOrNull() ?: "",
     val createdAtMs: Long = System.currentTimeMillis(),
 ) {
+    internal fun matchesEndpoint(targetProvider: ProviderType, targetUrl: String): Boolean =
+        provider == targetProvider &&
+            provider.normalizeModelEndpoint(baseUrl) == targetProvider.normalizeModelEndpoint(targetUrl)
+
+    internal fun reusableEncryptedKey(targetProvider: ProviderType, targetUrl: String): String? =
+        encryptedApiKey.takeIf { it.isNotBlank() && matchesEndpoint(targetProvider, targetUrl) }
+
     val budgetUsageRatio: Float
         get() {
             val limit = budgetLimitUsd ?: return 0f

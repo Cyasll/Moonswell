@@ -754,13 +754,13 @@ class VaultRepository internal constructor(
         availableModels: List<String>? = null,
     ): ApiKeyCard? {
         val currentCard = existingId?.let { id -> _state.value.apiCards.firstOrNull { it.id == id } }
-        val endpoint = baseUrl.trim().ifBlank { provider.defaultBaseUrl }.trimEnd('/')
-        val sameEndpoint = currentCard?.takeIf { it.provider == provider && it.baseUrl.trimEnd('/') == endpoint }
+        val endpoint = provider.normalizeModelEndpoint(baseUrl)
+        val sameEndpoint = currentCard?.takeIf { it.matchesEndpoint(provider, endpoint) }
         val cleanPlain = plainApiKey?.trim().orEmpty()
         val encryptedKey = if (cleanPlain.isNotEmpty()) {
             encryptCredential(cleanPlain) ?: return null
         } else {
-            sameEndpoint?.encryptedApiKey.orEmpty()
+            sameEndpoint?.reusableEncryptedKey(provider, endpoint) ?: return null
         }
         val hint = if (cleanPlain.isNotEmpty()) {
             KeystoreCrypto.maskKey(cleanPlain)

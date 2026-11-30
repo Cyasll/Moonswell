@@ -74,9 +74,17 @@ class VaultIntegrityTest {
         vault.updateCardModels(original.id, listOf("mock", "second"))
         val updated = vault.addOrUpdateApiCard(original.id, "Renamed", ProviderType.OPENAI, original.baseUrl, "local-test-placeholder", null, true, "mock")!!
         assertEquals(listOf("mock", "second"), updated.availableModels)
-        val other = vault.addOrUpdateApiCard(original.id, "Other", ProviderType.OPENAI, "http://localhost/other", null, null, true, "mock")!!
+        val renamed = vault.addOrUpdateApiCard(original.id, "Renamed again", ProviderType.OPENAI, original.baseUrl, null, null, true, "mock")!!
+        assertEquals(updated.encryptedApiKey, renamed.encryptedApiKey)
+        assertEquals(updated.availableModels, renamed.availableModels)
+
+        val beforeEdit = file.readText()
+        assertNull(vault.addOrUpdateApiCard(original.id, "Other", ProviderType.OPENAI, "http://localhost/other", null, null, true, "mock"))
+        assertEquals(beforeEdit, file.readText())
+        assertEquals(renamed, vault.state.value.activeCard)
+        val other = vault.addOrUpdateApiCard(original.id, "Other", ProviderType.OPENAI, "http://localhost/other", "new-fixture", null, true, "mock")!!
         assertFalse("second" in other.availableModels)
-        assertTrue(other.encryptedApiKey.isEmpty())
+        assertTrue(other.encryptedApiKey.isNotBlank())
         assertNotEquals(updated.keyHint, other.keyHint)
     }
 

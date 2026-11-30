@@ -160,7 +160,7 @@
     <string name="perm_balanced">Balanced</string>
     <string name="perm_balanced_summary">Built-in read-only tools can run right away. Other tools ask first.</string>
     <string name="perm_turbo">Turbo</string>
-    <string name="perm_turbo_summary">Tools run automatically by default and ask when separate approval is required.</string>
+    <string name="perm_turbo_summary">Routine Phone Use runs automatically. Screen data may go to the selected model service. Take over on sensitive screens.</string>
 
     <!-- Plugins, Skills & Memory Cards -->
     <string name="plugins_title">Plugins &amp; Memory</string>
@@ -386,7 +386,9 @@
     <string name="perm_battery_title">Background activity</string>
     <string name="perm_battery_on">Background activity is allowed.</string>
     <string name="perm_battery_off">Allow background activity in Android’s battery settings.</string>
-    <string name="stream_awaiting_approval">Waiting for your approval. You can also respond from the notification.</string>
+    <string name="stream_awaiting_approval">Waiting for approval in this chat.</string>
+    <string name="approval_background_review">Review approval</string>
+    <string name="approval_background_unavailable">Moonswell stopped this task because approval could not be shown in the background. Open this chat to retry the request.</string>
     <string name="stream_thinking">Thinking…</string>
     <string name="stream_generating">Generating…</string>
     <string name="tool_request_exec">Allow %1$s?</string>
@@ -553,6 +555,7 @@
     <string name="keys_sync_models_count">Sync Models (%1$d)</string>
     <string name="keys_field_name">Name</string>
     <string name="keys_field_new_key_hint">Replace API key (optional)</string>
+    <string name="keys_field_required">API key (required)</string>
     <string name="keys_field_default_model">Default Model</string>
     <string name="keys_field_budget_hint">Budget Cap (USD, optional)</string>
     <string name="keys_field_block_exceed">Pause requests when the budget is reached</string>
@@ -669,7 +672,7 @@
     <string name="release_recipient_title">Send to this service?</string>
     <string name="release_recipient_body">%1$s will receive this conversation and your selected attachments. The service handles billing and data use. You can revoke access in Settings → Privacy and data.</string>
     <string name="release_phone_title">Allow Phone Use?</string>
-    <string name="release_phone_body">Moonswell can read screens, take screenshots, tap, or type in other apps. Results you approve go to %1$s. Allow a tool once or for this chat. Tap Stop to take over.</string>
+    <string name="release_phone_body">Moonswell can read screens, take screenshots, tap, or type in other apps. Screen data may go to %1$s. In Turbo chats, routine Phone Use runs automatically. Tap Stop to take over.</string>
     <string name="release_tool_destination">Tool results go to %1$s. You can revoke access in Settings → Privacy and data.</string>
     <string name="release_no_endpoint">the model service you choose before sending</string>
     <string name="settings_privacy_summary">See where data goes and manage access</string>

@@ -565,8 +565,6 @@ fun ChatWorkspaceScreen(
             userText = prompt,
             card = card,
             modelId = modelToUse,
-            enabledSkills = enabledSkills,
-            enabledMcpServers = enabledMcps,
             explicitDirectives = explicitDirectives,
             userAttachments = attachmentsToSend,
         )
@@ -2480,8 +2478,6 @@ fun ChatWorkspaceScreen(
                                 text = activeSession.permissionTemplate.localizedSummary(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
 

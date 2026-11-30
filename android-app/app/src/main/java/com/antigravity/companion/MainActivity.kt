@@ -1,6 +1,7 @@
 package com.antigravity.companion
 
 import android.animation.ValueAnimator
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -18,6 +19,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.antigravity.companion.data.AppSettingsRepository
 import com.antigravity.companion.data.ModelPricingRepository
 import com.antigravity.companion.data.VaultRepository
@@ -29,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var repository: AppSettingsRepository
     private lateinit var vault: VaultRepository
     private lateinit var pricingRepo: ModelPricingRepository
+    private var approvalReviewId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +43,7 @@ class MainActivity : ComponentActivity() {
         pricingRepo = ModelPricingRepository(appCtx)
         AppNotificationManager.ensureChannels(appCtx)
         applyEdgeToEdge(isDarkTheme = true)
+        handleApprovalReview(intent)
 
         setContent {
             AntigravityApp(
@@ -45,10 +51,28 @@ class MainActivity : ComponentActivity() {
                 vault = vault,
                 pricingRepo = pricingRepo,
                 onSystemBarDarkThemeChanged = { dark -> applyEdgeToEdge(dark) },
+                approvalReviewId = approvalReviewId,
+                onApprovalReviewOpened = { approvalReviewId = null },
             )
         }
         if (savedInstanceState == null && intent.action == Intent.ACTION_MAIN && isTaskRoot) {
             installLaunchTransition()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleApprovalReview(intent)
+    }
+
+    private fun handleApprovalReview(intent: Intent) {
+        val requestedId = intent.getStringExtra(EXTRA_APPROVAL_ID) ?: return
+        val runtime = AgentExecutionManager.state.value
+        val sessionId = runtime.sessionId ?: return
+        if (runtime.pendingApproval?.id == requestedId) {
+            vault.selectSession(sessionId)
+            approvalReviewId = requestedId
         }
     }
 
@@ -85,12 +109,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        AgentExecutionManager.isAppInForeground = true
+        AgentExecutionManager.onAppVisibilityChanged(applicationContext, true)
     }
 
     override fun onStop() {
-        AgentExecutionManager.isAppInForeground = false
+        if (!isChangingConfigurations) {
+            AgentExecutionManager.onAppVisibilityChanged(applicationContext, false)
+        }
         super.onStop()
+    }
+
+    companion object {
+        private const val EXTRA_APPROVAL_ID = "com.moonswell.app.extra.APPROVAL_ID"
+
+        fun reviewApprovalIntent(context: Context, approvalId: String) =
+            Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(EXTRA_APPROVAL_ID, approvalId)
+            }
     }
 
     private fun applyEdgeToEdge(isDarkTheme: Boolean) {

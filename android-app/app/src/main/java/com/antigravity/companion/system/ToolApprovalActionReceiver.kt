@@ -18,15 +18,12 @@ class ToolApprovalActionReceiver : BroadcastReceiver() {
         val approvalId = intent.getStringExtra(EXTRA_APPROVAL_ID)
         when (intent.action) {
             ACTION_ALLOW_ONCE -> {
-                AppNotificationManager.cancelApprovalNotification(context)
                 AgentExecutionManager.resolveApproval(context, approvalId, ToolApprovalDecision.ALLOW_ONCE)
             }
             ACTION_ALLOW_SESSION -> {
-                AppNotificationManager.cancelApprovalNotification(context)
                 AgentExecutionManager.resolveApproval(context, approvalId, ToolApprovalDecision.ALLOW_SESSION)
             }
             ACTION_DENY -> {
-                AppNotificationManager.cancelApprovalNotification(context)
                 AgentExecutionManager.resolveApproval(context, approvalId, ToolApprovalDecision.DENY)
             }
             ACTION_STOP_AGENT -> {

@@ -35,6 +35,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.antigravity.companion.R
@@ -43,6 +44,7 @@ import com.antigravity.companion.data.ProviderType
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -66,6 +68,8 @@ class PhoneUseOverlayController(
 
     private var stageView: PhoneUseStageView? = null
     private var killPillView: LinearLayout? = null
+    private var approvalReminderView: TextView? = null
+    private var approvalReminderId: String? = null
     private var killPillParams: WindowManager.LayoutParams? = null
     private var handoffCardView: LinearLayout? = null
     private var handoffCardParams: WindowManager.LayoutParams? = null
@@ -188,10 +192,55 @@ class PhoneUseOverlayController(
             if (PhoneUseKillZoneGuard.intersectsWithMargin(left, top, right, bottom, targetX, targetY, dp(56f))) {
                 val screenW = context.resources.displayMetrics.widthPixels
                 val nextX = PhoneUseKillZoneGuard.computeDodgedOffsetX(params.x, screenW, targetX)
-                params.x = nextX
+                params.x = clampPillOffset(pill, nextX)
                 runCatching { windowManager.updateViewLayout(pill, params) }
             }
         }
+    }
+
+    fun showApprovalReminder(approvalId: String, onReview: () -> Unit): Boolean {
+        val shown = approvalReminderView
+        if (shown?.isAttachedToWindow == true && approvalReminderId == approvalId) return true
+        hideApprovalReminder()
+
+        val reminder = TextView(context).apply {
+            text = context.getString(R.string.approval_background_review)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            minHeight = dp(48f).toInt()
+            setPadding(dp(20f).toInt(), 0, dp(20f).toInt(), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24f)
+                setColor(0xFF20283A.toInt())
+                setStroke(dp(1f).toInt().coerceAtLeast(1), 0xFF7DD3FC.toInt())
+            }
+            setOnClickListener { onReview() }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            val topMargin = if (killPillView?.visibility == View.VISIBLE) dp(54f) else dp(8f)
+            y = getStatusBarHeightPx() + topMargin.toInt()
+        }
+        return runCatching {
+            windowManager.addView(reminder, params)
+            approvalReminderView = reminder
+            approvalReminderId = approvalId
+        }.isSuccess
+    }
+
+    fun hideApprovalReminder() {
+        val reminder = approvalReminderView
+        approvalReminderView = null
+        approvalReminderId = null
+        if (reminder != null) runCatching { windowManager.removeViewImmediate(reminder) }
     }
 
     /**
@@ -625,43 +674,49 @@ class PhoneUseOverlayController(
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = ev.rawX
                     startParamX = params.x
-                    false
+                    true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (ev.rawX - downRawX).toInt()
                     if (abs(dx) > dp(4f)) {
-                        val maxShift = (context.resources.displayMetrics.widthPixels * 0.36f).toInt()
-                        params.x = (startParamX + dx).coerceIn(-maxShift, maxShift)
+                        params.x = clampPillOffset(container, startParamX + dx)
                         runCatching { windowManager.updateViewLayout(container, params) }
-                        true
-                    } else false
+                    }
+                    true
                 }
                 else -> false
             }
         }
 
+        val dotSize = dp(8.5f).toInt()
+        val pulseScale = 1.32f
+        val dotSlotSize = ceil(dotSize * pulseScale).toInt()
         val dot = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(0xFF38BDF8.toInt())
             }
-            layoutParams = LinearLayout.LayoutParams(dp(8.5f).toInt(), dp(8.5f).toInt()).apply {
+            layoutParams = FrameLayout.LayoutParams(dotSize, dotSize, Gravity.CENTER)
+        }
+        val dotSlot = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dotSlotSize, dotSlotSize).apply {
                 marginEnd = dp(8f).toInt()
             }
+            addView(dot)
         }
         liveDotAnimator?.cancel()
         liveDotAnimator = ObjectAnimator.ofPropertyValuesHolder(
             dot,
             PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0.35f, 1f),
-            PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.32f, 1f),
-            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.32f, 1f),
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, pulseScale, 1f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, pulseScale, 1f),
         ).apply {
             duration = 1400L
             repeatCount = ValueAnimator.INFINITE
             interpolator = DecelerateInterpolator()
             start()
         }
-        container.addView(dot)
+        container.addView(dotSlot)
 
         val status = TextView(context).apply {
             text = context.getString(R.string.overlay_phone_use_running)
@@ -704,6 +759,13 @@ class PhoneUseOverlayController(
         }
         container.addView(stopBtn)
         return container
+    }
+
+    private fun clampPillOffset(pill: View, offset: Int): Int {
+        val screenWidth = context.resources.displayMetrics.widthPixels
+        val edgeMargin = dp(8f).toInt()
+        val maxShift = ((screenWidth - pill.width) / 2 - edgeMargin).coerceAtLeast(0)
+        return offset.coerceIn(-maxShift, maxShift)
     }
 
     private fun getStatusBarHeightPx(): Int {

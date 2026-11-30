@@ -568,6 +568,7 @@ private fun ApiKeyEditorSheet(
     var budgetText by remember { mutableStateOf(initial?.budgetLimitUsd?.toString() ?: "") }
     var blockOnExceed by remember { mutableStateOf(initial?.blockWhenBudgetExceeded ?: true) }
     var modelId by remember { mutableStateOf(initial?.selectedModelId ?: provider.defaultModels.first()) }
+    val keyRequired = initial?.reusableEncryptedKey(provider, baseUrl) == null
 
     MoonflowBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(
@@ -640,7 +641,9 @@ private fun ApiKeyEditorSheet(
                     value = apiKey,
                     onValueChange = { apiKey = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (initial == null) "API Key" else tr(R.string.keys_field_new_key_hint)) },
+                    label = {
+                        Text(tr(if (keyRequired) R.string.keys_field_required else R.string.keys_field_new_key_hint))
+                    },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                     singleLine = true,
@@ -702,7 +705,7 @@ private fun ApiKeyEditorSheet(
                             modelId,
                         )
                     },
-                    enabled = initial != null || apiKey.isNotBlank(),
+                    enabled = !keyRequired || apiKey.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = MaterialTheme.shapes.medium,
                 ) {
