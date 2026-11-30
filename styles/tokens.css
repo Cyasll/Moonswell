@@ -1,0 +1,308 @@
+/* ==========================================================================
+   Moonswell ("月涌") — Material 3 Expressive Design Tokens
+   Tonal surface system aligned with the Android app's Material 3 UI + Brand
+   ========================================================================== */
+
+:root {
+  /* Core brand palette sampled from moonswell.png & app screenshots */
+  --pelagic-950: #05161f;
+  --pelagic-900: #082430;
+  --moonlight-50: #fcf4e8;
+  --tide-400: #78c2b4;
+
+  /* Material 3 Light Scheme Tonal Roles */
+  --md-surface-light: #f7f9fc;
+  --md-surface-lowest-light: #ffffff;
+  --md-surface-low-light: #f0f4fa;
+  --md-surface-container-light: #e7eff8;
+  --md-surface-high-light: #dde8f5;
+  --md-surface-highest-light: #d2e0f0;
+  --md-surface-glass-light: rgb(247 249 252 / 0.82);
+
+  --md-on-surface-light: #0b222e;
+  --md-on-surface-variant-light: #415866;
+  --md-outline-light: rgb(11 34 46 / 0.24);
+  --md-outline-variant-light: rgb(11 34 46 / 0.11);
+
+  --md-primary-light: #1558d6;
+  --md-on-primary-light: #ffffff;
+  --md-primary-container-light: #d8e6ff;
+  --md-on-primary-container-light: #07265c;
+
+  --md-secondary-container-light: #dce9f3;
+  --md-on-secondary-container-light: #143040;
+
+  --md-tertiary-light: #197466;
+  --md-on-tertiary-light: #ffffff;
+  --md-tertiary-container-light: #c4efe6;
+  --md-on-tertiary-container-light: #04322b;
+
+  --md-bezel-light: #10242e;
+  --md-bezel-ring-light: rgb(11 34 46 / 0.14);
+  --md-scrollbar-track-light: #e7eff8;
+  --md-scrollbar-thumb-light: #6e8695;
+
+  /* Material 3 Dark Scheme Tonal Roles (Deep Pelagic Night) */
+  --md-surface-dark: #07161f;
+  --md-surface-lowest-dark: #041017;
+  --md-surface-low-dark: #0b1f2b;
+  --md-surface-container-dark: #102836;
+  --md-surface-high-dark: #163344;
+  --md-surface-highest-dark: #1e3f52;
+  --md-surface-glass-dark: rgb(7 22 31 / 0.82);
+
+  --md-on-surface-dark: #f7f0e6;
+  --md-on-surface-variant-dark: #abc4d1;
+  --md-outline-dark: rgb(247 240 230 / 0.28);
+  --md-outline-variant-dark: rgb(247 240 230 / 0.12);
+
+  --md-primary-dark: #9cc4ff;
+  --md-on-primary-dark: #05275d;
+  --md-primary-container-dark: #154291;
+  --md-on-primary-container-dark: #dceaff;
+
+  --md-secondary-container-dark: #1a3848;
+  --md-on-secondary-container-dark: #cfe6f2;
+
+  --md-tertiary-dark: #78c2b4;
+  --md-on-tertiary-dark: #04312a;
+  --md-tertiary-container-dark: #124c43;
+  --md-on-tertiary-container-dark: #c4f3e9;
+
+  --md-bezel-dark: #142f3d;
+  --md-bezel-ring-dark: rgb(247 240 230 / 0.18);
+  --md-scrollbar-track-dark: #0b1f2b;
+  --md-scrollbar-thumb-dark: #54798a;
+
+  /* Shadows (M3 prefers tonal elevation; soft ambient lift only for floating/device chrome) */
+  --shadow-device-light: 0 28px 56px -20px rgb(8 36 48 / 0.28), 0 6px 18px rgb(8 36 48 / 0.1);
+  --shadow-device-dark: 0 30px 64px -18px rgb(0 0 0 / 0.68), 0 8px 20px rgb(0 0 0 / 0.42);
+  --shadow-float-light: 0 12px 30px -12px rgb(8 36 48 / 0.16), 0 2px 6px rgb(8 36 48 / 0.06);
+  --shadow-float-dark: 0 14px 34px -12px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.32);
+
+  /* Active semantic defaults (Light) */
+  --md-surface: var(--md-surface-light);
+  --md-surface-lowest: var(--md-surface-lowest-light);
+  --md-surface-low: var(--md-surface-low-light);
+  --md-surface-container: var(--md-surface-container-light);
+  --md-surface-high: var(--md-surface-high-light);
+  --md-surface-highest: var(--md-surface-highest-light);
+  --md-surface-glass: var(--md-surface-glass-light);
+  --md-on-surface: var(--md-on-surface-light);
+  --md-on-surface-variant: var(--md-on-surface-variant-light);
+  --md-outline: var(--md-outline-light);
+  --md-outline-variant: var(--md-outline-variant-light);
+  --md-primary: var(--md-primary-light);
+  --md-on-primary: var(--md-on-primary-light);
+  --md-primary-container: var(--md-primary-container-light);
+  --md-on-primary-container: var(--md-on-primary-container-light);
+  --md-secondary-container: var(--md-secondary-container-light);
+  --md-on-secondary-container: var(--md-on-secondary-container-light);
+  --md-tertiary: var(--md-tertiary-light);
+  --md-on-tertiary: var(--md-on-tertiary-light);
+  --md-tertiary-container: var(--md-tertiary-container-light);
+  --md-on-tertiary-container: var(--md-on-tertiary-container-light);
+  --md-bezel: var(--md-bezel-light);
+  --md-bezel-ring: var(--md-bezel-ring-light);
+  --md-scrollbar-track: var(--md-scrollbar-track-light);
+  --md-scrollbar-thumb: var(--md-scrollbar-thumb-light);
+  --shadow-device: var(--shadow-device-light);
+  --shadow-float: var(--shadow-float-light);
+
+  @media (prefers-color-scheme: dark) {
+    --shadow-device: var(--shadow-device-dark);
+    --shadow-float: var(--shadow-float-dark);
+  }
+
+  /* Follow system preference by default; mirror <meta name="color-scheme"> overrides */
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+    --shadow-device: var(--shadow-device-dark);
+    --shadow-float: var(--shadow-float-dark);
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+    --shadow-device: var(--shadow-device-light);
+    --shadow-float: var(--shadow-float-light);
+  }
+
+  /* Fallback for browsers without light-dark() */
+  @supports not (color: light-dark(white, black)) {
+    @media (prefers-color-scheme: dark) {
+      --md-surface: var(--md-surface-dark);
+      --md-surface-lowest: var(--md-surface-lowest-dark);
+      --md-surface-low: var(--md-surface-low-dark);
+      --md-surface-container: var(--md-surface-container-dark);
+      --md-surface-high: var(--md-surface-high-dark);
+      --md-surface-highest: var(--md-surface-highest-dark);
+      --md-surface-glass: var(--md-surface-glass-dark);
+      --md-on-surface: var(--md-on-surface-dark);
+      --md-on-surface-variant: var(--md-on-surface-variant-dark);
+      --md-outline: var(--md-outline-dark);
+      --md-outline-variant: var(--md-outline-variant-dark);
+      --md-primary: var(--md-primary-dark);
+      --md-on-primary: var(--md-on-primary-dark);
+      --md-primary-container: var(--md-primary-container-dark);
+      --md-on-primary-container: var(--md-on-primary-container-dark);
+      --md-secondary-container: var(--md-secondary-container-dark);
+      --md-on-secondary-container: var(--md-on-secondary-container-dark);
+      --md-tertiary: var(--md-tertiary-dark);
+      --md-on-tertiary: var(--md-on-tertiary-dark);
+      --md-tertiary-container: var(--md-tertiary-container-dark);
+      --md-on-tertiary-container: var(--md-on-tertiary-container-dark);
+      --md-bezel: var(--md-bezel-dark);
+      --md-bezel-ring: var(--md-bezel-ring-dark);
+      --md-scrollbar-track: var(--md-scrollbar-track-dark);
+      --md-scrollbar-thumb: var(--md-scrollbar-thumb-dark);
+    }
+
+    &:has(> head > meta[name="color-scheme"][content="dark"]) {
+      --md-surface: var(--md-surface-dark);
+      --md-surface-lowest: var(--md-surface-lowest-dark);
+      --md-surface-low: var(--md-surface-low-dark);
+      --md-surface-container: var(--md-surface-container-dark);
+      --md-surface-high: var(--md-surface-high-dark);
+      --md-surface-highest: var(--md-surface-highest-dark);
+      --md-surface-glass: var(--md-surface-glass-dark);
+      --md-on-surface: var(--md-on-surface-dark);
+      --md-on-surface-variant: var(--md-on-surface-variant-dark);
+      --md-outline: var(--md-outline-dark);
+      --md-outline-variant: var(--md-outline-variant-dark);
+      --md-primary: var(--md-primary-dark);
+      --md-on-primary: var(--md-on-primary-dark);
+      --md-primary-container: var(--md-primary-container-dark);
+      --md-on-primary-container: var(--md-on-primary-container-dark);
+      --md-secondary-container: var(--md-secondary-container-dark);
+      --md-on-secondary-container: var(--md-on-secondary-container-dark);
+      --md-tertiary: var(--md-tertiary-dark);
+      --md-on-tertiary: var(--md-on-tertiary-dark);
+      --md-tertiary-container: var(--md-tertiary-container-dark);
+      --md-on-tertiary-container: var(--md-on-tertiary-container-dark);
+      --md-bezel: var(--md-bezel-dark);
+      --md-bezel-ring: var(--md-bezel-ring-dark);
+      --md-scrollbar-track: var(--md-scrollbar-track-dark);
+      --md-scrollbar-thumb: var(--md-scrollbar-thumb-dark);
+    }
+
+    &:has(> head > meta[name="color-scheme"][content="light"]) {
+      --md-surface: var(--md-surface-light);
+      --md-surface-lowest: var(--md-surface-lowest-light);
+      --md-surface-low: var(--md-surface-low-light);
+      --md-surface-container: var(--md-surface-container-light);
+      --md-surface-high: var(--md-surface-high-light);
+      --md-surface-highest: var(--md-surface-highest-light);
+      --md-surface-glass: var(--md-surface-glass-light);
+      --md-on-surface: var(--md-on-surface-light);
+      --md-on-surface-variant: var(--md-on-surface-variant-light);
+      --md-outline: var(--md-outline-light);
+      --md-outline-variant: var(--md-outline-variant-light);
+      --md-primary: var(--md-primary-light);
+      --md-on-primary: var(--md-on-primary-light);
+      --md-primary-container: var(--md-primary-container-light);
+      --md-on-primary-container: var(--md-on-primary-container-light);
+      --md-secondary-container: var(--md-secondary-container-light);
+      --md-on-secondary-container: var(--md-on-secondary-container-light);
+      --md-tertiary: var(--md-tertiary-light);
+      --md-on-tertiary: var(--md-on-tertiary-light);
+      --md-tertiary-container: var(--md-tertiary-container-light);
+      --md-on-tertiary-container: var(--md-on-tertiary-container-light);
+      --md-bezel: var(--md-bezel-light);
+      --md-bezel-ring: var(--md-bezel-ring-light);
+      --md-scrollbar-track: var(--md-scrollbar-track-light);
+      --md-scrollbar-thumb: var(--md-scrollbar-thumb-light);
+    }
+  }
+
+  /* Modern light-dark() resolution */
+  @supports (color: light-dark(white, black)) {
+    --md-surface: light-dark(var(--md-surface-light), var(--md-surface-dark));
+    --md-surface-lowest: light-dark(var(--md-surface-lowest-light), var(--md-surface-lowest-dark));
+    --md-surface-low: light-dark(var(--md-surface-low-light), var(--md-surface-low-dark));
+    --md-surface-container: light-dark(var(--md-surface-container-light), var(--md-surface-container-dark));
+    --md-surface-high: light-dark(var(--md-surface-high-light), var(--md-surface-high-dark));
+    --md-surface-highest: light-dark(var(--md-surface-highest-light), var(--md-surface-highest-dark));
+    --md-surface-glass: light-dark(var(--md-surface-glass-light), var(--md-surface-glass-dark));
+    --md-on-surface: light-dark(var(--md-on-surface-light), var(--md-on-surface-dark));
+    --md-on-surface-variant: light-dark(var(--md-on-surface-variant-light), var(--md-on-surface-variant-dark));
+    --md-outline: light-dark(var(--md-outline-light), var(--md-outline-dark));
+    --md-outline-variant: light-dark(var(--md-outline-variant-light), var(--md-outline-variant-dark));
+    --md-primary: light-dark(var(--md-primary-light), var(--md-primary-dark));
+    --md-on-primary: light-dark(var(--md-on-primary-light), var(--md-on-primary-dark));
+    --md-primary-container: light-dark(var(--md-primary-container-light), var(--md-primary-container-dark));
+    --md-on-primary-container: light-dark(var(--md-on-primary-container-light), var(--md-on-primary-container-dark));
+    --md-secondary-container: light-dark(var(--md-secondary-container-light), var(--md-secondary-container-dark));
+    --md-on-secondary-container: light-dark(var(--md-on-secondary-container-light), var(--md-on-secondary-container-dark));
+    --md-tertiary: light-dark(var(--md-tertiary-light), var(--md-tertiary-dark));
+    --md-on-tertiary: light-dark(var(--md-on-tertiary-light), var(--md-on-tertiary-dark));
+    --md-tertiary-container: light-dark(var(--md-tertiary-container-light), var(--md-tertiary-container-dark));
+    --md-on-tertiary-container: light-dark(var(--md-on-tertiary-container-light), var(--md-on-tertiary-container-dark));
+    --md-bezel: light-dark(var(--md-bezel-light), var(--md-bezel-dark));
+    --md-bezel-ring: light-dark(var(--md-bezel-ring-light), var(--md-bezel-ring-dark));
+    --md-scrollbar-track: light-dark(var(--md-scrollbar-track-light), var(--md-scrollbar-track-dark));
+    --md-scrollbar-thumb: light-dark(var(--md-scrollbar-thumb-light), var(--md-scrollbar-thumb-dark));
+  }
+
+  /* Material 3 Shape Scale & Expressive Motion Curves */
+  --shape-sm: 12px;
+  --shape-md: 16px;
+  --shape-lg: 24px;
+  --shape-xl: 32px;
+  --shape-pill: 999px;
+
+  --motion-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-spring: cubic-bezier(0.34, 1.48, 0.64, 1);
+
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --container-max: 1140px;
+  --header-height: 72px;
+
+  accent-color: var(--md-primary);
+  scrollbar-color: var(--md-scrollbar-thumb) var(--md-scrollbar-track);
+}
+
+/* Theme toggle icon visibility driven purely by <meta> + OS media query */
+.theme-branch--to-light {
+  display: none;
+}
+
+.theme-branch--to-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-branch--to-dark {
+    display: none;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-branch--to-light {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-branch--to-dark {
+  display: none;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-branch--to-light {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-branch--to-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-branch--to-light {
+  display: none;
+}

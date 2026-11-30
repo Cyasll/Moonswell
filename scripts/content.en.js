@@ -1,0 +1,263 @@
+export const CONTENT_EN = {
+  lang: "en",
+  meta: {
+    title: "Moonswell 1.0 — A Hands-On, BYOK Multi-Model Client for Android",
+    description:
+      "Moonswell is a bring-your-own-API-key Android multi-model AI client built with Material 3: native interactive charts, natural-language photo search, moon-phase thinking controls, and stoppable Phone Use.",
+  },
+  a11y: {
+    skipToContent: "Skip to main content",
+    primaryNav: "Primary navigation",
+    brandAlt: "Moonswell icon: warm crescent moon and teal wave crest on deep sea navy",
+    quickJumpLabel: "Quick jumps to demos",
+    themeToDark: "Switch to dark theme",
+    themeToLight: "Switch to light theme",
+    switchLang: "切换为简体中文",
+    switchLangShort: "中文",
+    openFullscreenPrefix: "Inspect full-size screenshot: ",
+    closeDialog: "Close image preview",
+    videoLabel: "Moonswell Phone Use form-filling screen recording (silent with EN/ZH captions)",
+    thinkingSliderLabel: "Try sliding the thinking depth level",
+  },
+  nav: {
+    scenarios: "In Action",
+    phoneUse: "Phone Use",
+    capabilities: "Craft & Controls",
+    notes: "Notes & Specs",
+    downloadReady: "Get APK",
+    downloadPending: "Release Soon",
+  },
+  hero: {
+    eyebrow: "Android 11+ · Bring Your Own API Key · Moonswell 1.0",
+    titleLine1: "Trade plain chat walls",
+    titleLine2: "for an Android AI that lends a hand.",
+    lead: "Bring your own API keys and drop your favorite models into Moonswell (「月涌」). It goes well beyond text bubbles—sketching native interactive charts, digging up last month’s beach photos, tuning reasoning depth with a lunar tide slider, and filling forms across apps right in front of you. Clear consent, instant stop.",
+    ctaDownloadReady: "Download APK on GitHub Releases",
+    ctaDownloadPending: "GitHub Release Opening Soon",
+    ctaDemo: "Watch It Fill a Form",
+    ctaReadyNote: "Downloads require a GitHub account with access to the repository.",
+    ctaPendingNote:
+      "Once the repository and first signed APK release are confirmed, this button will link straight to releases/latest.",
+    chips: [
+      { label: "@GenUI 7-Day Chart", href: "#scenario-weather" },
+      { label: "@Gallery Find Beach Trip", href: "#scenario-gallery" },
+      { label: "@PhoneUse Fill Trip Note", href: "#phone-use" },
+      { label: "Try the Moon-Phase Slider", href: "#thinking-playground" },
+    ],
+    floatChips: ["Native chart · sample data", "Stop anytime · Stop"],
+    figureBadge: "Open 720 × 1616 original",
+    figureCaption:
+      "Crisp Material 3 home screen: model switcher, 16-week activity heatmap, and @ capability shortcuts right under your thumb.",
+  },
+  scenarios: {
+    eyebrow: "See It Work",
+    title: "Ask once, watch it actually get done",
+    subtitle: "Less copy-pasting walls of text. Real native visuals, real local tools, zero guesswork.",
+    weather: {
+      badge: "Generative UI · Native Charts",
+      sampleTag: "Sample data",
+      title: "Skip the wall of numbers—let it draw the chart",
+      body: "Ask for a 7-day trend and Moonswell turns structured model output straight into a touchable native line chart inside the chat. Tap any point to inspect daily numbers and highs/lows at a glance.",
+      stats: [
+        { label: "7-Day Mean", value: "19.0 °C" },
+        { label: "Nov 22 Peak", value: "21 °C" },
+        { label: "Nov 25 Low", value: "17 °C" },
+      ],
+      ctaInspect: "View full-size PNG",
+    },
+    gallery: {
+      badge: "Local Tools · Gallery Search",
+      title: "“Where’s that beach shot from last month?” Found in milliseconds",
+      body: "No more endless thumb-scrolling through thousands of photos. Describe a fuzzy memory and Moonswell shows each on-device search step and timing right in chat—then hands back a dated card that jumps straight to the original photo.",
+      ctaInspect: "View full-size PNG",
+    },
+  },
+  phoneUse: {
+    eyebrow: "Phone Use · Cross-App Automation",
+    title: "Boring forms? Just say the word",
+    subtitle:
+      "Need to jot down a quick “Seaside Walk” trip note? Ask once and watch Moonswell hop over, focus the field, type it out, and tap Save. A luminous screen border and a big red Stop pill stay on screen the entire time—you’re always in charge.",
+    videoBadge: "Portrait screen recording · Built-in EN & ZH captions",
+    captionHint: "Toggle captions in the player, or tap any step on the right to jump straight there.",
+    stepsHeading: "Play-by-play (click any step to seek)",
+    steps: [
+      {
+        range: "00:00",
+        title: "Make the request",
+        desc: "Ask Moonswell to create a quick trip note entry.",
+      },
+      {
+        range: "00:03",
+        title: "Review first, approve once",
+        desc: "Inspect the tool and data destination, then let it open the form.",
+      },
+      {
+        range: "00:07",
+        title: "Spot “Trip Name”",
+        desc: "Phone Use locates and focuses the input field while narrating live in the top pill.",
+      },
+      {
+        range: "00:10",
+        title: "Type “海边散步” (Seaside Walk)",
+        desc: "Fills the text automatically—tap the red Stop button anytime to cut it short.",
+      },
+      {
+        range: "00:14",
+        title: "Tap Save, all done!",
+        desc: "Hits “Save Trip” and confirms the saved note right on screen.",
+      },
+    ],
+    consentCard: {
+      badge: "No Surprises",
+      title: "Full disclosure before Accessibility ever turns on",
+      desc: "Before Phone Use lifts a finger, Moonswell spells out screen reading, screenshots, tapping/typing scope, where results go, and Strict / Balanced / Auto approval modes—one-time or per-session.",
+      cta: "Inspect consent dialog",
+    },
+  },
+  craft: {
+    eyebrow: "Thoughtful Craft",
+    title: "Material 3 details built to feel good every day",
+    subtitle: "Playful where it sparks joy, rock-solid where privacy and control matter.",
+    thinking: {
+      badge: "Thinking Depth · Interactive Preview",
+      title: "Slide the moon phase to dial in just enough brainpower",
+      body: "Fast answers for easy questions, full depth for knotty problems. Drag the live capsule below to play with the same moon-phase & tidal-ripple control from the app—auto-adapted to your model with custom tiers too.",
+      styleMoon: "Moon phase",
+      styleDot: "Solid dot",
+      hint: "Drag the slider or tap any preset below to test the live capsule",
+      ctaInspect: "See real app sheet",
+      levels: [
+        {
+          label: "Off",
+          badge: "off",
+          title: "Thinking · Off",
+          desc: "Skip reasoning tokens altogether for instant replies.",
+        },
+        {
+          label: "Auto",
+          badge: "auto",
+          title: "Thinking · Auto",
+          desc: "Let the model gauge effort on the fly—effortless everyday default.",
+        },
+        {
+          label: "Light",
+          badge: "low",
+          title: "Thinking · Light",
+          desc: "A quick sanity check that stays snappy and crisp.",
+        },
+        {
+          label: "Balanced",
+          badge: "medium",
+          title: "Thinking · Balanced",
+          desc: "Sweet-spot reasoning budget for coding, writing, and planning.",
+        },
+        {
+          label: "Deep",
+          badge: "high",
+          title: "Thinking · Deep",
+          desc: "Room to think several steps ahead on multi-part problems.",
+        },
+        {
+          label: "Max",
+          badge: "max",
+          title: "Thinking · Max",
+          desc: "Full reasoning budget unlocked for maximum depth.",
+        },
+      ],
+    },
+    plugins: {
+      badge: "Plugins & Memory",
+      title: "Skills, MCP tools, and memory—flip them like switches",
+      body: "Import .md skills, fetch from a URL, or author new ones, with MCP tools and memory rules one tap away. Comes with three key-free built-in Skills—notifications, models.dev pricing sync, and gallery search—each with its own toggle.",
+      ctaInspect: "View full-size",
+    },
+    privacy: {
+      badge: "Privacy & Control",
+      title: "Your chats and keys stay right on your phone",
+      body: "Conversations, imported files, and memory live locally while API keys rest inside Android Keystore. Outbound messages go straight to the provider you picked—and one tap stops tasks and revokes authorization anytime.",
+      badges: ["Local-first storage", "Android Keystore", "One-tap revoke", "OSS notices"],
+      ctaInspect: "View full-size",
+    },
+  },
+  colophon: {
+    eyebrow: "Specs & Demo Colophon",
+    title: "All the fine print, neatly tucked at the end",
+    cards: [
+      {
+        title: "Before You Install",
+        items: [
+          "Requires Android 11+. Cross-app Phone Use requires Android 14+ (sensitive screens hand control back to you). For sideloaded APKs, allow “Restricted settings” in Android App Info before enabling Accessibility.",
+          "Bring Your Own API Key (BYOK): this project maintains only the Android client with no hosted proxy. Configure your own provider and key after install; uptime, model capabilities, and billing depend on your provider.",
+        ],
+      },
+      {
+        title: "About the Screenshots, Video & Sample Data",
+        items: [
+          "All 7 screenshots and the silent H.264 recording were captured on an Android 17 (API 37) Pixel 9 emulator (Simplified Chinese UI), preserving native 720 × 1616 ratios with full-size lightbox zoom. gpt-5-mini-demo replies come from a local HTTPS demo service with placeholder credentials; usage and cost figures are estimates.",
+          "The Xiamen 7-day chart (Nov 20–26, 18–21 °C, mean 19.0 °C) uses fictional sample data to illustrate structured-output chart rendering; live weather requires connecting a data source. The seaside family image is a synthetic sample photo (simulated date 2026-10-18); gallery indexing ran live in the emulator and shares only authorized candidate thumbnails with the model.",
+          "The Phone Use clip splices two real emulator recordings (consent + form entry) using a local “Field Notes” demo form with no real account; the endpoint shown in the consent modal is a local test service.",
+        ],
+      },
+    ],
+    faqSummary: "Release status, brand notice & zero-tracking static page",
+    faqBody:
+      "GitHub Releases hosts the Moonswell 1.0.0 signed APK. Downloading the APK and reading the repository documentation require access to the repository. Product name: Moonswell (icon: 「月涌」), with no implied official affiliation with any AI model vendor. This site is purely static, makes zero inference calls, and includes no trackers or test credentials.",
+  },
+  footer: {
+    tagline: "Moonswell — Calm, hands-on multi-model client for Android",
+    ownership: "Moonswell 1.0.0 · Independent client · Zero-tracking static page",
+    linksHeading: "Repository & Policies",
+    pendingStatus: "Unlocks once repository URL is confirmed",
+    linkLabels: {
+      repository: "GitHub Repository",
+      releaseLatest: "Latest Release (APK)",
+      readme: "README",
+      privacy: "Privacy Notice",
+      brandPolicy: "Brand Policy",
+    },
+  },
+  media: {
+    home: {
+      src: "./assets/screenshots/01-home-gpt.png",
+      alt: "Moonswell new conversation screen on Pixel 9 showing the demo GPT model, 16-week activity heatmap, and quick capability pills.",
+      title: "Moonswell Home Screen",
+      caption: "Model selector, context/cache/cost bar, 16-week activity heatmap, and @ capability pills.",
+    },
+    weather: {
+      src: "./assets/screenshots/02-weather-7d.png",
+      alt: "Native interactive line chart inside Moonswell displaying fictional daily average temperatures for Xiamen from Nov 20 to 26 with a 19.0 °C seven-day mean.",
+      title: "Native 7-Day Line Chart (Sample Data)",
+      caption: "Renders structured model output directly into a touchable native line chart in chat.",
+    },
+    gallery: {
+      src: "./assets/screenshots/03-gallery-search.png",
+      alt: "Moonswell answering a seaside photo query with visible gallery_search_media and gallery_inspect_media tool traces and a dated photo preview card.",
+      title: "Natural-Language Gallery Search",
+      caption: "Shows gallery_search_media and gallery_inspect_media execution times plus a direct photo preview card.",
+    },
+    thinking: {
+      src: "./assets/screenshots/04-thinking.png",
+      alt: "Thinking level bottom sheet tuned to Max, showing a moon-phase and tidal-wave slider capsule with style and custom tier options.",
+      title: "Thinking Depth Sheet",
+      caption: "Slide from Off to Max with automatic model adaptation, moon-phase interpolation, or solid-dot style.",
+    },
+    plugins: {
+      src: "./assets/screenshots/05-plugins.png",
+      alt: "Plugins and Memory screen listing individually toggleable built-in Skills alongside MCP tools and Memory rules tabs.",
+      title: "Plugins, MCP Tools & Memory",
+      caption: "Per-skill switches, .md import, URL fetch, plus MCP tools and memory rules tabs.",
+    },
+    privacy: {
+      src: "./assets/screenshots/06-settings-privacy.png",
+      alt: "Privacy and Data settings screen explaining local storage, Android Keystore key protection, and one-tap task stop and authorization revocation.",
+      title: "Privacy & Data Settings",
+      caption: "Clear local-storage breakdown, Android Keystore protection, and one-tap task stop & revocation.",
+    },
+    consent: {
+      src: "./assets/screenshots/07-phone-consent.png",
+      alt: "Pre-Accessibility consent dialog disclosing screen reading, screenshots, input automation, and destination endpoint before enabling Phone Use.",
+      title: "Phone Use Consent Dialog",
+      caption: "Discloses reading, screenshot, input scope, and destination before Accessibility turns on.",
+    },
+  },
+};

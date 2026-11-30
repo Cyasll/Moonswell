@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var savedScheme = localStorage.getItem("color-scheme");
+      if (savedScheme === "light" || savedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      }
+    } catch (_) {}
+  </script>
+  <script>
+    (function () {
+      var root = document.documentElement;
+      if (window.matchMedia && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        root.classList.add("motion-ok");
+        /* Failsafe: if the module script never boots, never leave content hidden */
+        setTimeout(function () {
+          if (!root.classList.contains("js-ready")) root.classList.remove("motion-ok");
+        }, 4000);
+      }
+    })();
+  </script>
+  <title>Moonswell 1.0 — 会画图、找照片、能动手的 Android 多模型客户端</title>
+  <meta name="description" content="Moonswell（图标名「月涌」）是一款自备 API Key 的 Android 多模型客户端。对话内直接画原生图表、自然语言翻相册、滑月相调思考深度，还能在你的注视下跨应用填表单。">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/brand/icon-180.png">
+  <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content" data-i18n="a11y.skipToContent">跳至正文内容</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Moonswell">
+        <img
+          class="brand-mark"
+          src="./assets/brand/icon-128.png"
+          alt="月涌图标：深海蓝底上的米白新月与青色浪尖"
+          data-i18n-alt="a11y.brandAlt"
+          width="38"
+          height="38"
+          decoding="async"
+        >
+        <span class="brand-text">
+          <span class="brand-name">Moonswell</span>
+          <span class="brand-version" data-config-version>1.0.0</span>
+        </span>
+      </a>
+
+      <nav class="m3-nav-pill" aria-label="主导航" data-i18n-aria-label="a11y.primaryNav">
+        <a href="#scenarios" data-i18n="nav.scenarios">能做什么</a>
+        <a href="#phone-use" data-i18n="nav.phoneUse">Phone Use</a>
+        <a href="#capabilities" data-i18n="nav.capabilities">好玩细节</a>
+        <a href="#notes" data-i18n="nav.notes">使用与说明</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="m3-icon-btn theme-toggle" id="theme-toggle">
+          <span class="theme-branch theme-branch--to-dark">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+            </svg>
+            <span class="sr-only" data-i18n="a11y.themeToDark">切换至深色主题</span>
+          </span>
+          <span class="theme-branch theme-branch--to-light">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <span class="sr-only" data-i18n="a11y.themeToLight">切换至浅色主题</span>
+          </span>
+        </button>
+
+        <button type="button" class="m3-tonal-btn lang-toggle" id="lang-toggle" aria-label="Switch to English">
+          <span data-i18n="a11y.switchLangShort">EN</span>
+        </button>
+
+        <a class="m3-nav-cta is-live" id="nav-download-cta" href="https://github.com/Cyasll/MoonFlow/releases/latest" target="_blank" rel="noopener noreferrer" data-download-cta="nav">
+          <span data-download-label>下载 APK</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- Hero Section -->
+    <section class="hero" id="top" aria-labelledby="hero-heading">
+      <div class="hero-blobs" aria-hidden="true">
+        <span class="hero-blob hero-blob--tide"></span>
+        <span class="hero-blob hero-blob--cobalt"></span>
+      </div>
+
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="m3-badge-eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span data-i18n="hero.eyebrow">Android 11+ · 自备 API Key · Moonswell 1.0</span>
+          </p>
+
+          <h1 id="hero-heading" class="hero-title">
+            <span class="hero-title-line" data-i18n="hero.titleLine1">换掉千篇一律的聊天框，</span>
+            <span class="hero-title-line hero-title-accent" data-i18n="hero.titleLine2">让多模型 AI 真正动起手来。</span>
+          </h1>
+
+          <p class="hero-lead" data-i18n="hero.lead">
+            带上你自己的 API Key，把趁手的模型都装进 Moonswell（月涌）。它不只陪你聊文字——能把数据现画成原生交互图表、翻相册找回海边回忆、滑着月相调推理脑力，还能在你的注视下跨应用填表单。随时授权，随时一按就停。
+          </p>
+
+          <div class="hero-actions">
+            <a class="m3-btn m3-btn--filled" id="hero-download-cta" href="https://github.com/Cyasll/MoonFlow/releases/latest" target="_blank" rel="noopener noreferrer" data-download-cta="hero">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12m0 0-4-4m4 4 4-4"/>
+                <path d="M5 19h14"/>
+              </svg>
+              <span data-download-label>去 GitHub Release 下载 APK</span>
+            </a>
+
+            <a class="m3-btn m3-btn--tonal" href="#phone-use">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.02-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14Z"/>
+              </svg>
+              <span data-i18n="hero.ctaDemo">看它自己填表单</span>
+            </a>
+          </div>
+
+          <p class="pending-note" id="hero-download-note">
+            请使用有仓库访问权限的 GitHub 账号下载。
+          </p>
+
+          <!-- M3 Assist Chips echoing the real app home screen -->
+          <div class="assist-chips" role="navigation" aria-label="快捷体验跳转" data-i18n-aria-label="a11y.quickJumpLabel">
+            <a class="m3-chip" href="#scenario-weather" data-i18n="hero.chips.0.label">@生成式UI 七日气温图</a>
+            <a class="m3-chip" href="#scenario-gallery" data-i18n="hero.chips.1.label">@相册检索 海边照片</a>
+            <a class="m3-chip" href="#phone-use" data-i18n="hero.chips.2.label">@PhoneUse 自动填便签</a>
+            <a class="m3-chip m3-chip--tide" href="#thinking-playground" data-i18n="hero.chips.3.label">月相滑块 · 动手试试</a>
+          </div>
+        </div>
+
+        <div class="hero-stage">
+          <div class="float-chips" aria-hidden="true">
+            <span class="float-chip float-chip--a">
+              <span class="trace-check">✓</span>
+              <code>gallery_search_media</code>
+              <span class="trace-ms">8ms</span>
+            </span>
+            <span class="float-chip float-chip--b" data-i18n="hero.floatChips.0">原生图表 · 示例数据</span>
+            <span class="float-chip float-chip--c" data-i18n="hero.floatChips.1">随时可停 · Stop</span>
+          </div>
+          <figure class="device-figure device-figure--hero">
+            <button
+              type="button"
+              class="device-trigger"
+              data-lightbox-key="home"
+              aria-label="查看大图：Moonswell 新对话首页"
+            >
+              <span class="device-bezel-wrap">
+                <span class="device-frame">
+                  <span class="device-screen">
+                    <img
+                      src="./assets/screenshots/01-home-gpt.png"
+                      alt="Pixel 9 上的 Moonswell 新对话首页，顶部显示 GPT 演示模型，首页提供活跃热力图与快捷能力入口。"
+                      width="720"
+                      height="1616"
+                      fetchpriority="high"
+                      data-media-alt="home"
+                    >
+                  </span>
+                </span>
+              </span>
+              <span class="zoom-chip" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="7"/>
+                  <path d="m21 21-4.35-4.35M11 8v6M8 11h6"/>
+                </svg>
+                <span data-i18n="hero.figureBadge">点开看 720 × 1616 原图</span>
+              </span>
+            </button>
+            <figcaption class="figure-caption" data-i18n="hero.figureCaption">
+              打开就是清爽的 Material 3 新对话页：模型切换、活跃热力图与 @ 能力入口全在指尖。
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scenarios 01 & 02 (Pure Demo Showcase, Clean M3 Tonal Bento) -->
+    <section class="section" id="scenarios" aria-labelledby="scenarios-heading">
+      <div class="container">
+        <header class="section-header reveal-on-scroll">
+          <p class="section-eyebrow" data-i18n="scenarios.eyebrow">眼见为实</p>
+          <h2 id="scenarios-heading" class="section-title" data-i18n="scenarios.title">聊着聊着，事儿就顺手办完了</h2>
+          <p class="section-subtitle" data-i18n="scenarios.subtitle">
+            不止回你一大段纯文本。数据直接成图、照片直接递上，每一步都看得清清楚楚。
+          </p>
+        </header>
+
+        <div class="scenario-stack">
+          <!-- Scenario 01: Generative UI Native Chart -->
+          <article class="m3-surface-card scenario-card reveal-on-scroll" id="scenario-weather" aria-labelledby="scenario-weather-title">
+            <div class="scenario-copy">
+              <div class="pill-row">
+                <span class="m3-tag m3-tag--primary" data-i18n="scenarios.weather.badge">生成式 UI · 原生图表</span>
+                <span class="m3-tag m3-tag--tertiary" data-i18n="scenarios.weather.sampleTag">示例数据</span>
+              </div>
+              <h3 id="scenario-weather-title" class="card-title-lg" data-i18n="scenarios.weather.title">
+                别对着一屏数字发呆，让它直接画给你看
+              </h3>
+              <p class="card-body" data-i18n="scenarios.weather.body">
+                问一句近七天气温趋势，Moonswell 会把模型吐出的结构化数据直接渲染成对话里的原生交互折线图。点一点日期节点，最高、最低、日均值瞬间明了，比纯文字清爽一百倍。
+              </p>
+
+              <dl class="stat-pills">
+                <div class="stat-pill">
+                  <dt data-i18n="scenarios.weather.stats.0.label">七日均温</dt>
+                  <dd data-count="19.0" data-decimals="1" data-suffix=" °C">19.0 °C</dd>
+                </div>
+                <div class="stat-pill">
+                  <dt data-i18n="scenarios.weather.stats.1.label">11/22 峰值</dt>
+                  <dd data-count="21" data-decimals="0" data-suffix=" °C">21 °C</dd>
+                </div>
+                <div class="stat-pill">
+                  <dt data-i18n="scenarios.weather.stats.2.label">11/25 低谷</dt>
+                  <dd data-count="17" data-decimals="0" data-suffix=" °C">17 °C</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="scenario-visual">
+              <figure class="device-figure">
+                <button
+                  type="button"
+                  class="device-trigger"
+                  data-lightbox-key="weather"
+                  aria-label="查看大图：对话内原生折线图（示例数据）"
+                >
+                  <span class="device-bezel-wrap">
+                    <span class="device-frame">
+                      <span class="device-screen">
+                        <img
+                          src="./assets/screenshots/02-weather-7d.png"
+                          alt="对话内的原生交互折线图，展示厦门 11 月 20 至 26 日的每日平均气温示例数据，七日均值 19.0 °C。"
+                          width="720"
+                          height="1616"
+                          loading="lazy"
+                          decoding="async"
+                          data-media-alt="weather"
+                        >
+                      </span>
+                    </span>
+                  </span>
+                  <span class="zoom-chip" aria-hidden="true">
+                    <span data-i18n="scenarios.weather.ctaInspect">点开看原图</span>
+                  </span>
+                </button>
+              </figure>
+            </div>
+          </article>
+
+          <!-- Scenario 02: Gallery Search -->
+          <article class="m3-surface-card scenario-card scenario-card--reverse reveal-on-scroll" id="scenario-gallery" aria-labelledby="scenario-gallery-title">
+            <div class="scenario-copy">
+              <div class="pill-row">
+                <span class="m3-tag m3-tag--primary" data-i18n="scenarios.gallery.badge">本机工具 · 相册检索</span>
+              </div>
+              <h3 id="scenario-gallery-title" class="card-title-lg" data-i18n="scenarios.gallery.title">
+                “上个月去海边那张呢？” 问完直接翻出来
+              </h3>
+              <p class="card-body" data-i18n="scenarios.gallery.body">
+                不用在几千张相册里上下滑到手酸。随口说一句模糊印象，Moonswell 会在对话顶上亮出每一步检索工具和耗时，转眼把那张「十月的海边散步」递到你面前，轻点就能直达原图。
+              </p>
+
+              <!-- App-authentic M3 tool execution trace pills -->
+              <div class="app-trace-stack" aria-hidden="true">
+                <div class="app-trace-pill">
+                  <span class="trace-check">✓</span>
+                  <code>gallery_search_media</code>
+                  <span class="trace-ms">8ms</span>
+                </div>
+                <div class="app-trace-pill">
+                  <span class="trace-check">✓</span>
+                  <code>gallery_inspect_media</code>
+                  <span class="trace-ms">24ms</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="scenario-visual">
+              <figure class="device-figure">
+                <button
+                  type="button"
+                  class="device-trigger"
+                  data-lightbox-key="gallery"
+                  aria-label="查看大图：自然语言相册查询"
+                >
+                  <span class="device-bezel-wrap">
+                    <span class="device-frame">
+                      <span class="device-screen">
+                        <img
+                          src="./assets/screenshots/03-gallery-search.png"
+                          alt="用户询问上个月的家庭海边游，Moonswell 检索相册、读取候选缩略图，返回一张带日期和打开入口的照片预览卡。"
+                          width="720"
+                          height="1616"
+                          loading="lazy"
+                          decoding="async"
+                          data-media-alt="gallery"
+                        >
+                      </span>
+                    </span>
+                  </span>
+                  <span class="zoom-chip" aria-hidden="true">
+                    <span data-i18n="scenarios.gallery.ctaInspect">点开看原图</span>
+                  </span>
+                </button>
+              </figure>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scenario 03: Phone Use Deep-Sea Theater (Concentric Pixel 9 Bezel Alignment) -->
+    <section class="section pelagic-band" id="phone-use" aria-labelledby="phone-use-heading">
+      <div class="tide-divider" aria-hidden="true">
+        <svg class="tide-layer tide-layer--back" viewBox="0 0 1200 48" preserveAspectRatio="none"><path d="M0 22 Q150 40 300 22 T600 22 T900 22 T1200 22 V48 H0 Z"/></svg>
+        <svg class="tide-layer tide-layer--front" viewBox="0 0 1200 48" preserveAspectRatio="none"><path d="M0 26 Q150 6 300 26 T600 26 T900 26 T1200 26 V48 H0 Z"/></svg>
+      </div>
+      <div class="pelagic-tide-line" aria-hidden="true"></div>
+      <div class="container">
+        <header class="section-header section-header--wide reveal-on-scroll">
+          <p class="section-eyebrow section-eyebrow--tide" data-i18n="phoneUse.eyebrow">Phone Use · 跨应用操作</p>
+          <h2 id="phone-use-heading" class="section-title" data-i18n="phoneUse.title">
+            有些繁琐表单，动口不动手
+          </h2>
+          <p class="section-subtitle" data-i18n="phoneUse.subtitle">
+            想顺手记一条「海边散步」行程便签？交代一声，看着 Moonswell 自己切过去、找输入框、敲字、点保存。彩色微光护边与顶部红色 Stop 按钮全程在线——方向盘永远在你手里。
+          </p>
+        </header>
+
+        <div class="phone-use-grid">
+          <div class="video-column reveal-on-scroll">
+            <div class="device-bezel-wrap device-bezel-wrap--video">
+              <div class="device-frame device-frame--video">
+                <div class="device-screen device-screen--video">
+                  <video
+                    id="phone-use-video"
+                    controls
+                    playsinline
+                    loading="lazy"
+                    preload="metadata"
+                    width="720"
+                    height="1616"
+                    poster="./assets/video/phone-use-poster.png"
+                    aria-label="Moonswell Phone Use 表单填写实机演示视频（无声，支持中英字幕）"
+                    data-i18n-aria-label="a11y.videoLabel"
+                  >
+                    <source src="./assets/video/phone-use-form.mp4" type="video/mp4">
+                    <track
+                      id="track-zh"
+                      kind="captions"
+                      src="./assets/video/phone-use.zh-CN.vtt"
+                      srclang="zh-CN"
+                      label="简体中文"
+                      default
+                    >
+                    <track
+                      id="track-en"
+                      kind="captions"
+                      src="./assets/video/phone-use.en.vtt"
+                      srclang="en"
+                      label="English"
+                    >
+                  </video>
+                </div>
+              </div>
+            </div>
+            <p class="video-meta" data-i18n="phoneUse.videoBadge">竖屏实机录屏 · 内置中/英字幕</p>
+            <p class="video-hint" data-i18n="phoneUse.captionHint">点播放器右下角可切字幕，或者直接点右侧任意一步跳过去看。</p>
+          </div>
+
+          <div class="phone-use-details reveal-on-scroll">
+            <div class="walkthrough-panel">
+              <h3 class="panel-heading" data-i18n="phoneUse.stepsHeading">这一趟它做了什么（点击可跳播）</h3>
+              <ol class="step-timeline" id="phone-use-timeline">
+                <li>
+                  <button type="button" class="step-btn" data-seek="0" data-end="2.9" aria-current="step">
+                    <span class="step-time" data-i18n="phoneUse.steps.0.range">00:00</span>
+                    <span class="step-content">
+                      <strong data-i18n="phoneUse.steps.0.title">开口提需求</strong>
+                      <span data-i18n="phoneUse.steps.0.desc">在 Moonswell 里说一句：帮我填一条行程便签。</span>
+                    </span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="step-btn" data-seek="2.9" data-end="6.7">
+                    <span class="step-time" data-i18n="phoneUse.steps.1.range">00:03</span>
+                    <span class="step-content">
+                      <strong data-i18n="phoneUse.steps.1.title">先过目，再放行</strong>
+                      <span data-i18n="phoneUse.steps.1.desc">看清要用的工具和数据去向，点头允许打开表单。</span>
+                    </span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="step-btn" data-seek="6.7" data-end="10.2">
+                    <span class="step-time" data-i18n="phoneUse.steps.2.range">00:07</span>
+                    <span class="step-content">
+                      <strong data-i18n="phoneUse.steps.2.title">找准「行程名称」</strong>
+                      <span data-i18n="phoneUse.steps.2.desc">Phone Use 定位输入框并聚焦，顶部胶囊实时汇报动作。</span>
+                    </span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="step-btn" data-seek="10.2" data-end="13.6">
+                    <span class="step-time" data-i18n="phoneUse.steps.3.range">00:10</span>
+                    <span class="step-content">
+                      <strong data-i18n="phoneUse.steps.3.title">乖乖敲进「海边散步」</strong>
+                      <span data-i18n="phoneUse.steps.3.desc">自动完成输入，随时觉得不对劲，点红按钮立刻叫停。</span>
+                    </span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="step-btn" data-seek="13.6" data-end="17.9">
+                    <span class="step-time" data-i18n="phoneUse.steps.4.range">00:14</span>
+                    <span class="step-content">
+                      <strong data-i18n="phoneUse.steps.4.title">按下保存，收工！</strong>
+                      <span data-i18n="phoneUse.steps.4.desc">点击「保存行程」，界面亮出「已保存 · 海边散步」。</span>
+                    </span>
+                  </button>
+                </li>
+              </ol>
+            </div>
+
+            <div class="consent-card">
+              <button
+                type="button"
+                class="consent-thumb-btn"
+                data-lightbox-key="consent"
+                aria-label="查看大图：Phone Use 开启前授权告知"
+              >
+                <span class="device-bezel-wrap device-bezel-wrap--mini">
+                  <span class="device-frame device-frame--mini">
+                    <span class="device-screen">
+                      <img
+                        src="./assets/screenshots/07-phone-consent.png"
+                        alt="开启无障碍控制前的告知弹窗，说明读屏、截图、输入范围与结果接收方，背景展示会话权限与系统能力开关。"
+                        width="720"
+                        height="1616"
+                        loading="lazy"
+                        decoding="async"
+                        data-media-alt="consent"
+                      >
+                    </span>
+                  </span>
+                </span>
+              </button>
+              <div class="consent-copy">
+                <span class="m3-tag m3-tag--tide" data-i18n="phoneUse.consentCard.badge">先讲清楚，再动手</span>
+                <h3 class="consent-title" data-i18n="phoneUse.consentCard.title">开启无障碍前，先把权限摊在桌面上</h3>
+                <p class="consent-desc" data-i18n="phoneUse.consentCard.desc">
+                  会读什么屏幕、截什么图、结果发给谁、单次还是本会话授权，还有严格审核 / 平衡模式 / 全自动档位——全部一目了然，拒绝黑箱。
+                </p>
+                <button type="button" class="text-action-btn" data-lightbox-key="consent">
+                  <span data-i18n="phoneUse.consentCard.cta">放大看告知弹窗</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Material 3 Bento: Interactive Thinking Playground + Plugins & Privacy -->
+    <section class="section" id="capabilities" aria-labelledby="craft-heading">
+      <div class="container">
+        <header class="section-header reveal-on-scroll">
+          <p class="section-eyebrow" data-i18n="craft.eyebrow">趁手的小巧思</p>
+          <h2 id="craft-heading" class="section-title" data-i18n="craft.title">藏在日常里的 Material 3 质感</h2>
+          <p class="section-subtitle" data-i18n="craft.subtitle">
+            不止跑得通，用起来还要顺手、耐看、心里踏实。
+          </p>
+        </header>
+
+        <!-- Featured Interactive Card: Live Moon-Phase & Tide-Ripple Thinking Capsule -->
+        <article class="m3-surface-card thinking-showcase reveal-on-scroll" id="thinking-playground" aria-labelledby="thinking-title">
+          <div class="thinking-copy">
+            <span class="m3-tag m3-tag--tertiary" data-i18n="craft.thinking.badge">思考等级 · 动手试滑</span>
+            <h3 id="thinking-title" class="card-title-lg" data-i18n="craft.thinking.title">
+              思考也有潮汐：滑动月相，调出刚好够用的脑力
+            </h3>
+            <p class="card-body" data-i18n="craft.thinking.body">
+              简单问答图个秒回，烧脑难题直接拉满。左右滑一滑下面这个交互胶囊，感受一下 App 里同款的月相盈亏与潮纹变化——自动适配当前模型，也支持自定义档位。
+            </p>
+
+            <!-- Live Interactive Moonswell Capsule Widget -->
+            <div class="moon-widget" data-style="moon" data-level="5" id="moon-widget">
+              <div class="moon-widget-head">
+                <div>
+                  <strong class="moon-level-title" id="moon-level-title">思考等级 · 极限</strong>
+                  <p class="moon-level-desc" id="moon-level-desc">满额最大推理预算，全深度思考拉满。</p>
+                </div>
+                <span class="moon-badge" id="moon-level-badge">max</span>
+              </div>
+
+              <div class="moon-capsule-shell">
+                <div class="moon-capsule-art" aria-hidden="true">
+                  <!-- Layered tide waves & starlight echoing 04-thinking.png -->
+                  <svg class="moon-waves-svg" viewBox="0 0 420 72" preserveAspectRatio="none">
+                    <circle class="star" style="--d:0s" cx="48" cy="18" r="1.4" fill="rgba(252,244,232,0.75)"/>
+                    <circle class="star" style="--d:.7s" cx="118" cy="13" r="1.8" fill="rgba(252,244,232,0.85)"/>
+                    <circle class="star" style="--d:1.4s" cx="192" cy="22" r="1.2" fill="rgba(252,244,232,0.65)"/>
+                    <circle class="star" style="--d:.3s" cx="272" cy="14" r="1.5" fill="rgba(252,244,232,0.8)"/>
+                    <circle class="star" style="--d:1.9s" cx="348" cy="20" r="1.3" fill="rgba(252,244,232,0.7)"/>
+                    <circle class="star" style="--d:1.1s" cx="384" cy="14" r="1.1" fill="rgba(252,244,232,0.6)"/>
+                    <path class="tide-wave tide-wave--back" d="M-60 44 C 15 26, 95 58, 180 36 C 250 18, 310 46, 360 34 C 400 24, 440 40, 480 34 L 480 72 L -60 72 Z"/>
+                    <path class="tide-wave tide-wave--mid" d="M-60 52 C 30 36, 120 62, 210 40 C 275 26, 325 52, 380 42 C 420 34, 450 46, 480 42 L 480 72 L -60 72 Z"/>
+                    <path class="tide-wave tide-wave--front" d="M-60 60 C 20 46, 115 68, 205 48 C 270 34, 320 58, 380 50 C 420 44, 450 54, 480 50 L 480 72 L -60 72 Z"/>
+                  </svg>
+                  <span class="moon-orb" id="moon-orb">
+                    <svg class="moon-orb-svg" viewBox="0 0 36 36" width="34" height="34">
+                      <defs>
+                        <clipPath id="moon-disc-clip">
+                          <circle cx="18" cy="18" r="13"/>
+                        </clipPath>
+                      </defs>
+                      <circle cx="18" cy="18" r="13" class="moon-orb-base"/>
+                      <g clip-path="url(#moon-disc-clip)" class="moon-phase-group">
+                        <circle cx="18" cy="18" r="13" class="moon-orb-light"/>
+                        <circle id="moon-shadow-disc" cx="46" cy="18" r="13" class="moon-orb-shadow"/>
+                      </g>
+                    </svg>
+                  </span>
+                </div>
+
+                <label class="sr-only" for="thinking-range" data-i18n="a11y.thinkingSliderLabel">试着滑动调节思考等级</label>
+                <input
+                  type="range"
+                  id="thinking-range"
+                  class="moon-range-input"
+                  min="0"
+                  max="5"
+                  step="1"
+                  value="5"
+                  aria-valuetext="思考等级 · 极限"
+                >
+              </div>
+
+              <div class="moon-ticks" role="group" aria-label="思考等级预设">
+                <button type="button" class="moon-tick-btn" data-level-pick="0" data-i18n="craft.thinking.levels.0.label">关闭</button>
+                <button type="button" class="moon-tick-btn" data-level-pick="1" data-i18n="craft.thinking.levels.1.label">自动</button>
+                <button type="button" class="moon-tick-btn" data-level-pick="2" data-i18n="craft.thinking.levels.2.label">轻度</button>
+                <button type="button" class="moon-tick-btn" data-level-pick="3" data-i18n="craft.thinking.levels.3.label">均衡</button>
+                <button type="button" class="moon-tick-btn" data-level-pick="4" data-i18n="craft.thinking.levels.4.label">深度</button>
+                <button type="button" class="moon-tick-btn is-active" data-level-pick="5" data-i18n="craft.thinking.levels.5.label">极限</button>
+              </div>
+
+              <div class="moon-widget-footer">
+                <div class="m3-segmented" role="group" aria-label="胶囊样式切换">
+                  <button type="button" class="m3-seg-btn is-active" data-capsule-style="moon" aria-pressed="true">
+                    <span aria-hidden="true">🌙</span>
+                    <span data-i18n="craft.thinking.styleMoon">月相插值</span>
+                  </button>
+                  <button type="button" class="m3-seg-btn" data-capsule-style="dot" aria-pressed="false">
+                    <span aria-hidden="true">●</span>
+                    <span data-i18n="craft.thinking.styleDot">实心圆点</span>
+                  </button>
+                </div>
+                <span class="moon-hint" data-i18n="craft.thinking.hint">拖动滑块或点击下方档位，实时预览胶囊动效</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="thinking-visual">
+            <figure class="device-figure">
+              <button
+                type="button"
+                class="device-trigger device-trigger--compact"
+                data-lightbox-key="thinking"
+                aria-label="查看大图：思考等级调节面板"
+              >
+                <span class="device-bezel-wrap">
+                  <span class="device-frame device-frame--compact">
+                    <span class="device-screen">
+                      <img
+                        src="./assets/screenshots/04-thinking.png"
+                        alt="思考深度调至极限，胶囊内呈现月相插值和潮纹，底部可切换实心圆点样式或自定义档位。"
+                        width="720"
+                        height="1616"
+                        loading="lazy"
+                        decoding="async"
+                        data-media-alt="thinking"
+                      >
+                    </span>
+                  </span>
+                </span>
+                <span class="zoom-chip" aria-hidden="true">
+                  <span data-i18n="craft.thinking.ctaInspect">看 App 真实界面</span>
+                </span>
+              </button>
+            </figure>
+          </div>
+        </article>
+
+        <!-- Two Side-by-Side M3 Bento Cards: Plugins & Privacy -->
+        <div class="bento-two-col">
+          <!-- Plugins & Memory -->
+          <article class="m3-surface-card bento-card reveal-on-scroll" aria-labelledby="craft-plugins-title">
+            <div class="bento-copy">
+              <span class="m3-tag m3-tag--primary" data-i18n="craft.plugins.badge">插件与记忆</span>
+              <h3 id="craft-plugins-title" class="card-title" data-i18n="craft.plugins.title">
+                Skills、MCP 与记忆，随手像开关一样拧
+              </h3>
+              <p class="card-desc" data-i18n="craft.plugins.body">
+                支持导入 .md、URL 拉取或直接新建，顶部一键切 MCP 工具和记忆规范。还自带免 Key 的通知发送、models.dev 定价同步与相册检索三枚内置小技能，想用哪个开哪个。
+              </p>
+              <div class="mini-pill-cloud" aria-hidden="true">
+                <span>Skills</span>
+                <span>MCP</span>
+                <code>mobile-notifier</code>
+                <code>pricing-manager</code>
+                <code>gallery-finder</code>
+              </div>
+            </div>
+
+            <figure class="bento-visual">
+              <button
+                type="button"
+                class="device-trigger device-trigger--compact"
+                data-lightbox-key="plugins"
+                aria-label="查看大图：插件、MCP 工具与记忆规范"
+              >
+                <span class="device-bezel-wrap">
+                  <span class="device-frame device-frame--compact">
+                    <span class="device-screen">
+                      <img
+                        src="./assets/screenshots/05-plugins.png"
+                        alt="插件与记忆页面展示 Skills 列表与分项开关，支持导入 .md、URL 拉取或新建，顶部可切换 MCP 工具和记忆规范。"
+                        width="720"
+                        height="1616"
+                        loading="lazy"
+                        decoding="async"
+                        data-media-alt="plugins"
+                      >
+                    </span>
+                  </span>
+                </span>
+                <span class="zoom-chip" aria-hidden="true">
+                  <span data-i18n="craft.plugins.ctaInspect">看原图</span>
+                </span>
+              </button>
+            </figure>
+          </article>
+
+          <!-- Privacy & Data Controls -->
+          <article class="m3-surface-card bento-card reveal-on-scroll" id="privacy" aria-labelledby="craft-privacy-title">
+            <div class="bento-copy">
+              <span class="m3-tag m3-tag--tertiary" data-i18n="craft.privacy.badge">隐私与数据</span>
+              <h3 id="craft-privacy-title" class="card-title" data-i18n="craft.privacy.title">
+                你的聊天和密钥，老老实实待在你手机里
+              </h3>
+              <p class="card-desc" data-i18n="craft.privacy.body">
+                聊天记录、导入文件和记忆全留在本机，API Key 交给 Android Keystore 贴身看守；消息只发给你自己挑的服务商。随时能一键“停止任务并撤回授权”，干净利落。
+              </p>
+              <ul class="privacy-badge-list">
+                <li data-i18n="craft.privacy.badges.0">本机优先存储</li>
+                <li data-i18n="craft.privacy.badges.1">Android Keystore</li>
+                <li data-i18n="craft.privacy.badges.2">一键撤回授权</li>
+                <li data-i18n="craft.privacy.badges.3">开源声明</li>
+              </ul>
+            </div>
+
+            <figure class="bento-visual">
+              <button
+                type="button"
+                class="device-trigger device-trigger--compact"
+                data-lightbox-key="privacy"
+                aria-label="查看大图：隐私与数据控制设置"
+              >
+                <span class="device-bezel-wrap">
+                  <span class="device-frame device-frame--compact">
+                    <span class="device-screen">
+                      <img
+                        src="./assets/screenshots/06-settings-privacy.png"
+                        alt="隐私与数据设置页解释数据本机留存与发送去向，并提供停止任务并撤回授权、系统应用设置及开源声明入口。"
+                        width="720"
+                        height="1616"
+                        loading="lazy"
+                        decoding="async"
+                        data-media-alt="privacy"
+                      >
+                    </span>
+                  </span>
+                </span>
+                <span class="zoom-chip" aria-hidden="true">
+                  <span data-i18n="craft.privacy.ctaInspect">看原图</span>
+                </span>
+              </button>
+            </figure>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Colophon: All Environment Notes, Specs & Disclosures Tucked Cleanly at the End -->
+    <section class="section colophon-section" id="notes" aria-labelledby="colophon-heading">
+      <div class="container">
+        <header class="colophon-header">
+          <p class="section-eyebrow" data-i18n="colophon.eyebrow">上车须知 &amp; 演示说明</p>
+          <h2 id="colophon-heading" class="colophon-title" data-i18n="colophon.title">坦诚写在最底下</h2>
+        </header>
+
+        <div class="colophon-grid">
+          <article class="colophon-card">
+            <h3 data-i18n="colophon.cards.0.title">上手前只需知道两件事</h3>
+            <ul>
+              <li data-i18n="colophon.cards.0.items.0">支持 Android 11+；跨应用 Phone Use 需 Android 14+（敏感页面自动交还本人操作）。侧载 APK 开启无障碍前，请在系统“应用详情”右上角放行“受限设置”。</li>
+              <li data-i18n="colophon.cards.0.items.1">自备 API Key（BYOK）：本项目仅维护客户端本身，不内置云端代理；首次安装需自行配置模型服务与密钥，可用性、能力与费用由所选服务商决定。</li>
+            </ul>
+          </article>
+
+          <article class="colophon-card">
+            <h3 data-i18n="colophon.cards.1.title">关于本页截图、录屏与示例数据</h3>
+            <ul>
+              <li data-i18n="colophon.cards.1.items.0">所有截图与无声 H.264 录屏均采自 Android 17（API 37）Pixel 9 模拟器（简体中文 UI），保留 720 × 1616 原比例并支持点开大图；gpt-5-mini-demo 由本地 HTTPS 演示服务配合占位凭据生成，用量与费用为示例估算。</li>
+              <li data-i18n="colophon.cards.1.items.1">天气折线图（厦门 11/20–26 日均温 18–21 °C，均值 19.0 °C）为虚构示例数据，实时天气需另接数据源；海边家庭照为虚构样片（模拟日期 2026-10-18），相册索引与预览均在模拟器实跑，模型仅接收已授权候选缩略图。</li>
+              <li data-i18n="colophon.cards.1.items.2">Phone Use 视频由两段实机录屏衔接（授权 + 填写保存），「行程便签」为本地演示表单，未触及真实账户，授权弹窗内的地址为本地测试服务。</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="accordion colophon-accordion">
+          <details>
+            <summary data-i18n="colophon.faqSummary">关于版本、下载状态与品牌声明</summary>
+            <div class="details-body">
+              <p data-i18n="colophon.faqBody">
+                Moonswell 1.0.0 的签名 APK 由 GitHub Release 分发。下载 APK 和查看仓库文档均需 GitHub 仓库访问权限。产品名使用 Moonswell，图标名为「月涌」，不暗示与任何模型厂商存在官方合作；本宣传页纯静态运行，不发起推理请求，也不含测试密钥或追踪脚本。
+              </p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer pelagic-band">
+    <div class="tide-divider" aria-hidden="true">
+      <svg class="tide-layer tide-layer--back" viewBox="0 0 1200 48" preserveAspectRatio="none"><path d="M0 22 Q150 40 300 22 T600 22 T900 22 T1200 22 V48 H0 Z"/></svg>
+      <svg class="tide-layer tide-layer--front" viewBox="0 0 1200 48" preserveAspectRatio="none"><path d="M0 26 Q150 6 300 26 T600 26 T900 26 T1200 26 V48 H0 Z"/></svg>
+    </div>
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <div class="brand">
+          <img
+            class="brand-mark"
+            src="./assets/brand/icon-128.png"
+            alt="月涌图标：深海蓝底上的米白新月与青色浪尖"
+            data-i18n-alt="a11y.brandAlt"
+            width="40"
+            height="40"
+            loading="lazy"
+            decoding="async"
+          >
+          <span class="brand-text">
+            <span class="brand-name">Moonswell</span>
+            <span class="brand-version" data-config-version>1.0.0</span>
+          </span>
+        </div>
+        <p class="footer-tagline" data-i18n="footer.tagline">月涌潮生 · 给 Android 准备的清澄多模型客户端</p>
+        <p class="footer-ownership" data-i18n="footer.ownership">Moonswell 1.0.0 · 独立维护客户端 · 零追踪静态页</p>
+      </div>
+
+      <div class="footer-links-col">
+        <h2 class="footer-heading" data-i18n="footer.linksHeading">仓库与文档</h2>
+        <p class="footer-pending-badge" id="footer-pending-badge" data-i18n="footer.pendingStatus" hidden>仓库地址确认后自动解锁</p>
+        <ul class="footer-links" id="footer-links-list"></ul>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Native Modal Lightbox Dialog -->
+  <dialog
+    id="lightbox"
+    class="lightbox"
+    closedby="any"
+    aria-labelledby="lightbox-title"
+    aria-describedby="lightbox-caption"
+  >
+    <div class="lightbox-shell">
+      <div class="lightbox-header">
+        <div class="lightbox-heading-group">
+          <h2 id="lightbox-title" class="lightbox-title">预览</h2>
+          <span class="lightbox-dims">720 × 1616 PNG</span>
+        </div>
+        <button
+          type="button"
+          class="lightbox-close"
+          id="lightbox-close"
+          aria-label="关闭大图预览"
+          data-i18n-aria-label="a11y.closeDialog"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="lightbox-stage">
+        <img id="lightbox-image" src="./assets/screenshots/01-home-gpt.png" alt="" width="720" height="1616">
+      </div>
+      <p id="lightbox-caption" class="lightbox-caption"></p>
+    </div>
+  </dialog>
+
+  <script type="module" src="./scripts/app.js"></script>
+</body>
+</html>
