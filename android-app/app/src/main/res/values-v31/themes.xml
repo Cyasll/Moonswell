@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Moonswell" parent="Theme.Moonswell.Base">
+        <item name="android:windowSplashScreenBackground">@color/moonflow_icon_sea</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_moonflow_app_fg</item>
+    </style>
+</resources>

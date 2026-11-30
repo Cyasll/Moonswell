@@ -1,0 +1,107 @@
+package com.antigravity.companion
+
+import android.animation.ValueAnimator
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import androidx.core.view.doOnPreDraw
+import androidx.lifecycle.lifecycleScope
+import com.antigravity.companion.data.MotionStyle
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.antigravity.companion.data.AppSettingsRepository
+import com.antigravity.companion.data.ModelPricingRepository
+import com.antigravity.companion.data.VaultRepository
+import com.antigravity.companion.harness.AgentExecutionManager
+import com.antigravity.companion.system.AppNotificationManager
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var repository: AppSettingsRepository
+    private lateinit var vault: VaultRepository
+    private lateinit var pricingRepo: ModelPricingRepository
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val appCtx = applicationContext
+        repository = AppSettingsRepository(appCtx)
+        vault = VaultRepository.get(appCtx)
+        pricingRepo = ModelPricingRepository(appCtx)
+        AppNotificationManager.ensureChannels(appCtx)
+        applyEdgeToEdge(isDarkTheme = true)
+
+        setContent {
+            AntigravityApp(
+                repository = repository,
+                vault = vault,
+                pricingRepo = pricingRepo,
+                onSystemBarDarkThemeChanged = { dark -> applyEdgeToEdge(dark) },
+            )
+        }
+        if (savedInstanceState == null && intent.action == Intent.ACTION_MAIN && isTaskRoot) {
+            installLaunchTransition()
+        }
+    }
+
+    private fun installLaunchTransition() {
+        // Compose paints the first frame before either platform's launch surface fades.
+        var reduceMotion = true
+        lifecycleScope.launch {
+            reduceMotion = repository.state.first().theme.motionStyle == MotionStyle.REDUCED
+        }
+        fun exit(surface: View, mark: View?, remove: () -> Unit) {
+            if (reduceMotion || !ValueAnimator.areAnimatorsEnabled()) {
+                remove()
+                return
+            }
+            val easing = DecelerateInterpolator()
+            mark?.animate()?.scaleX(1.07f)?.scaleY(1.07f)?.setDuration(320L)?.setInterpolator(easing)
+            surface.animate().alpha(0f).setDuration(320L).setInterpolator(easing).withEndAction(remove)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash -> exit(splash, splash.iconView) { splash.remove() } }
+        } else {
+            val content = findViewById<ViewGroup>(android.R.id.content)
+            val cover = View(this).apply {
+                setBackgroundResource(R.drawable.moonswell_starting_window)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            content.addView(cover, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            content.doOnPreDraw {
+                window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                exit(cover, null) { content.removeView(cover) }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AgentExecutionManager.isAppInForeground = true
+    }
+
+    override fun onStop() {
+        AgentExecutionManager.isAppInForeground = false
+        super.onStop()
+    }
+
+    private fun applyEdgeToEdge(isDarkTheme: Boolean) {
+        val barStyle = if (isDarkTheme) {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(
+            statusBarStyle = barStyle,
+            navigationBarStyle = barStyle,
+        )
+    }
+}
