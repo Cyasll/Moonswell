@@ -7,10 +7,10 @@ export const SITE_CONFIG = Object.freeze({
   phoneUseMinAndroid: "Android 14+",
   releaseReady: true,
   links: Object.freeze({
-    repository: "https://github.com/Cyasll/MoonFlow",
-    releaseLatest: "https://github.com/Cyasll/MoonFlow/releases/latest",
-    readme: "https://github.com/Cyasll/MoonFlow#readme",
-    privacy: "https://github.com/Cyasll/MoonFlow/blob/main/PRIVACY.md",
-    brandPolicy: "https://github.com/Cyasll/MoonFlow/blob/main/TRADEMARKS.md",
+    repository: "https://github.com/Cyasll/Moonswell",
+    releaseLatest: "https://github.com/Cyasll/Moonswell/releases/latest",
+    readme: "https://github.com/Cyasll/Moonswell#readme",
+    privacy: "https://github.com/Cyasll/Moonswell/blob/main/PRIVACY.md",
+    brandPolicy: "https://github.com/Cyasll/Moonswell/blob/main/TRADEMARKS.md",
   }),
 });

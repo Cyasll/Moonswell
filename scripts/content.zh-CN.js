@@ -35,7 +35,7 @@ export const CONTENT_ZH = {
     ctaDownloadReady: "去 GitHub Release 下载 APK",
     ctaDownloadPending: "GitHub Release 即将开放",
     ctaDemo: "看它自己填表单",
-    ctaReadyNote: "请使用有仓库访问权限的 GitHub 账号下载。",
+    ctaReadyNote: "安装前可按 Release 页面上的 SHA-256 校验 APK。",
     ctaPendingNote: "仓库与首个签名 APK Release 确认后，这里将直达 releases/latest。",
     chips: [
       { label: "@生成式UI 七日气温图", href: "#scenario-weather" },
@@ -199,7 +199,7 @@ export const CONTENT_ZH = {
     ],
     faqSummary: "关于版本、下载状态与品牌声明",
     faqBody:
-      "Moonswell 1.0.0 的签名 APK 由 GitHub Release 分发。下载 APK 和查看仓库文档均需 GitHub 仓库访问权限。产品名使用 Moonswell，图标名为「月涌」，不暗示与任何模型厂商存在官方合作；本宣传页纯静态运行，不发起推理请求，也不含测试密钥或追踪脚本。",
+      "Moonswell 1.0.0 的签名 APK 由 GitHub Release 分发。产品名使用 Moonswell，图标名为「月涌」，不暗示与任何模型厂商存在官方合作；本宣传页纯静态运行，不发起推理请求，也不含测试密钥或追踪脚本。",
   },
   footer: {
     tagline: "月涌潮生 · 给 Android 准备的清澄多模型客户端",

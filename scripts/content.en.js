@@ -35,7 +35,7 @@ export const CONTENT_EN = {
     ctaDownloadReady: "Download APK on GitHub Releases",
     ctaDownloadPending: "GitHub Release Opening Soon",
     ctaDemo: "Watch It Fill a Form",
-    ctaReadyNote: "Downloads require a GitHub account with access to the repository.",
+    ctaReadyNote: "Verify the APK against the SHA-256 checksum on the release page before installing.",
     ctaPendingNote:
       "Once the repository and first signed APK release are confirmed, this button will link straight to releases/latest.",
     chips: [
@@ -201,7 +201,7 @@ export const CONTENT_EN = {
     ],
     faqSummary: "Release status, brand notice & zero-tracking static page",
     faqBody:
-      "GitHub Releases hosts the Moonswell 1.0.0 signed APK. Downloading the APK and reading the repository documentation require access to the repository. Product name: Moonswell (icon: 「月涌」), with no implied official affiliation with any AI model vendor. This site is purely static, makes zero inference calls, and includes no trackers or test credentials.",
+      "GitHub Releases hosts the Moonswell 1.0.0 signed APK. Product name: Moonswell (icon: 「月涌」), with no implied official affiliation with any AI model vendor. This site is purely static, makes zero inference calls, and includes no trackers or test credentials.",
   },
   footer: {
     tagline: "Moonswell — Calm, hands-on multi-model client for Android",
