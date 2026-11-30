@@ -1,8 +1,19 @@
-# Moonswell
+<p align="center">
+  <img src="android-app/app/src/main/res/mipmap-xxxhdpi/ic_moonflow_app.png" width="112" height="112" alt="Moonswell（月涌）App 图标">
+</p>
 
-在一个 Android 工作区里使用你熟悉的 AI 模型。用自己的 API Key 连接 OpenAI、Google AI Studio、Anthropic、DeepSeek 或兼容服务，在对话里读 PDF、画图表、找照片。需要填写表单时，也可以让 Phone Use 帮你操作。
+<h1 align="center">Moonswell</h1>
 
-[下载 Android 版](../../releases/latest) · [English](README.en.md) · [隐私与数据](PRIVACY.md)
+<p align="center">
+  <strong>在一个 Android 工作区里使用你熟悉的 AI 模型。</strong><br>
+  用自己的 API Key 连接 OpenAI、Google AI Studio、Anthropic、DeepSeek 或兼容服务，在对话里读 PDF、画图表、找照片。需要填写表单时，也可以让 Phone Use 帮你操作。
+</p>
+
+<p align="center">
+  <a href="https://github.com/Cyasll/Moonswell/releases/latest"><strong>下载 Android 版</strong></a> ·
+  <a href="README.en.md">English</a> ·
+  <a href="PRIVACY.md">隐私与数据</a>
+</p>
 
 ## 开始使用
 
@@ -17,7 +28,7 @@ Moonswell 适用于 **Android 11 及以上**。从发布页下载 APK，核对�
 ## 看看它能做什么
 
 | 新建对话 | 七日气温图 | 相册搜索 | 思考等级 |
-| --- | --- | --- | --- |
+| :---: | :---: | :---: | :---: |
 | <a href="media/01-home-gpt.png"><img src="media/01-home-gpt.png" width="165" alt="选择 GPT 后的新建对话页"></a> | <a href="media/02-weather-7d.png"><img src="media/02-weather-7d.png" width="165" alt="对话中的七日气温折线图"></a> | <a href="media/03-gallery-search.png"><img src="media/03-gallery-search.png" width="165" alt="可打开原图的相册搜索结果"></a> | <a href="media/04-thinking.png"><img src="media/04-thinking.png" width="165" alt="用月相滑块调节思考等级"></a> |
 
 - **按对话选模型。** 每个会话都可以选模型、设置工具权限，再拖动月相滑块调节当前模型支持的思考等级。滑块遵循系统的减少动态效果设置。

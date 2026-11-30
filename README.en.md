@@ -1,8 +1,19 @@
-# Moonswell
+<p align="center">
+  <img src="android-app/app/src/main/res/mipmap-xxxhdpi/ic_moonflow_app.png" width="112" height="112" alt="Moonswell app icon">
+</p>
 
-Use your favorite AI models in one Android workspace. Bring your own API key for OpenAI, Google AI Studio, Anthropic, DeepSeek, or a compatible service. Read a PDF, turn data into a chart, find a photo, or let Phone Use fill in a form in another app.
+<h1 align="center">Moonswell</h1>
 
-[Download for Android](../../releases/latest) · [简体中文](README.md) · [Privacy and data](PRIVACY.md#english)
+<p align="center">
+  <strong>Use your favorite AI models in one Android workspace.</strong><br>
+  Bring your own API key for OpenAI, Google AI Studio, Anthropic, DeepSeek, or a compatible service. Read a PDF, turn data into a chart, find a photo, or let Phone Use fill in a form in another app.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Cyasll/Moonswell/releases/latest"><strong>Download for Android</strong></a> ·
+  <a href="README.md">简体中文</a> ·
+  <a href="PRIVACY.md#english">Privacy and data</a>
+</p>
 
 ## Get started
 
@@ -17,7 +28,7 @@ For a compatible service, use the provider’s base URL for Chat Completions. Fo
 ## What you can do
 
 | New chat | Seven-day temperature chart | Photo search | Reasoning level |
-| --- | --- | --- | --- |
+| :---: | :---: | :---: | :---: |
 | <a href="media/01-home-gpt.png"><img src="media/01-home-gpt.png" width="165" alt="New chat with a GPT model selected"></a> | <a href="media/02-weather-7d.png"><img src="media/02-weather-7d.png" width="165" alt="Seven-day temperature chart in a chat"></a> | <a href="media/03-gallery-search.png"><img src="media/03-gallery-search.png" width="165" alt="Photo search results that open the original photo"></a> | <a href="media/04-thinking.png"><img src="media/04-thinking.png" width="165" alt="Moon-phase slider for choosing a reasoning level"></a> |
 
 - **Choose a model for each chat.** Pick a model and tool permissions for each conversation. Drag the moon-phase slider to choose a reasoning level available for that model. The slider respects your system’s reduced motion setting.
