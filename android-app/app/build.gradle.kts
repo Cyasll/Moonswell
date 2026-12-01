@@ -22,7 +22,7 @@ android {
             keyPassword = signingEnvironment.getValue("KEY_PASSWORD")
         }
     }
-    namespace = "com.antigravity.companion"
+    namespace = "com.moonswell.app"
     compileSdk = 36
 
     defaultConfig {
@@ -30,7 +30,7 @@ android {
         minSdk = 30
         targetSdk = 35
         versionCode = 19
-        versionName = "1.0.1"
+        versionName = "1.0.1-brand"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

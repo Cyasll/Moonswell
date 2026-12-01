@@ -590,7 +590,7 @@
     <string name="genui_param_init_angle">Initial Angle</string>
     <string name="genui_param_freq">Frequency f</string>
     <string name="browser_system_default">System default browser</string>
-    <string name="browser_set_url_first">Enter the Antigravity Remote URL first.</string>
+    <string name="browser_set_url_first">Enter the remote service URL first.</string>
     <!-- Built-in Tools, Skills, Overlay & Notifications Localization -->
     <string name="tool_desc_web_search">Search for news and webpages with built-in search, Tavily, or Brave Search.</string>
     <string name="tool_desc_web_fetch_page">Read the main text of a page or find passages related to a question.</string>

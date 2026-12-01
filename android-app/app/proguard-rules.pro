@@ -1,8 +1,8 @@
-# Antigravity Companion ProGuard / R8 rules
+# Moonswell ProGuard / R8 rules
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
--keep class com.antigravity.companion.bridge.** { *; }
--keep class com.antigravity.companion.data.** { *; }
--keep class com.antigravity.companion.harness.** { *; }
+-keep class com.moonswell.app.bridge.** { *; }
+-keep class com.moonswell.app.data.** { *; }
+-keep class com.moonswell.app.harness.** { *; }
 
 # Keep kotlinx.serialization generated companions & serializers
 -keepattributes RuntimeVisibleAnnotations, AnnotationDefault

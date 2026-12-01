@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/moonflow_icon_sea" />
+    <item android:drawable="@color/moonswell_icon_sea" />
     <item android:width="236dp" android:height="236dp" android:gravity="center"
-        android:drawable="@drawable/ic_moonflow_app_fg" />
+        android:drawable="@drawable/ic_moonswell_app_fg" />
 </layer-list>

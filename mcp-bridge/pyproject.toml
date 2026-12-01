@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "antigravity-bridge"
+name = "moonswell-bridge"
 version = "1.0.0"
 description = "Reference Python MCP & WebSocket Bridge for the Moonswell Android client"
 requires-python = ">=3.11"
@@ -21,11 +21,11 @@ dev = [
 ]
 
 [project.scripts]
-moonswell-bridge = "antigravity_bridge.cli:main"
-antigravity-bridge = "antigravity_bridge.cli:main"
+moonswell-bridge = "moonswell_bridge.cli:main"
+antigravity-bridge = "moonswell_bridge.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/antigravity_bridge"]
+packages = ["src/moonswell_bridge"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

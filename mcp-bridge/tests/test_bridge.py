@@ -8,8 +8,8 @@ import json
 import pytest
 import websockets
 
-from antigravity_bridge.hub import BridgeRpcException, DeviceHub, SimpleRelayServer
-from antigravity_bridge.protocol import (
+from moonswell_bridge.hub import BridgeRpcException, DeviceHub, SimpleRelayServer
+from moonswell_bridge.protocol import (
     ERR_DEVICE_DISCONNECTED,
     decode_frame,
     encode_notification,

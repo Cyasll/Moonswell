@@ -14,7 +14,7 @@ The Apache-2.0 license lets you use, modify, and redistribute the code, includin
 
 ## Artwork covered by these guidelines
 
-These guidelines cover the name when it identifies the product, and the artwork in the launcher, notifications, app interface, and project materials, including alternate launcher designs. In `android-app/app/src/main/res/`, look for `drawable-nodpi/ic_moonflow_app_fg.png`, `drawable/ic_brand_moonflow.xml`, `drawable/ic_notification_moonflow.xml`, and the `ic_launcher*`, `ic_logo_*_fg`, and `ic_moonflow_app*` resources.
+These guidelines cover the name when it identifies the product, and the artwork in the launcher, notifications, app interface, and project materials, including alternate launcher designs. In `android-app/app/src/main/res/`, look for `drawable-nodpi/ic_moonswell_app_fg.png`, `drawable/ic_brand_moonswell.xml`, `drawable/ic_notification_moonswell.xml`, and the `ic_launcher*`, `ic_logo_*_fg`, and `ic_moonswell_app*` resources.
 
 The root source license applies to application code and documentation. Third-party components keep their own terms. Provider names and logos identify compatible services and belong to their respective owners. [Third-party notices](THIRD_PARTY_NOTICES.md)
 

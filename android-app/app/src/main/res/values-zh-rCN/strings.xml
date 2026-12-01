@@ -588,7 +588,7 @@
     <string name="genui_param_init_angle">初始摆角</string>
     <string name="genui_param_freq">频率 f</string>
     <string name="browser_system_default">系统默认浏览器</string>
-    <string name="browser_set_url_first">请先填写 Antigravity Remote 的地址。</string>
+    <string name="browser_set_url_first">请先填写远程服务地址。</string>
     <!-- Built-in Tools, Skills, Overlay & Notifications Localization -->
     <string name="tool_desc_web_search">搜索新闻和网页。可使用内置搜索、Tavily 或 Brave Search。</string>
     <string name="tool_desc_web_fetch_page">读取网页正文，也可以查找与问题相关的段落。</string>

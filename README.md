@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="android-app/app/src/main/res/mipmap-xxxhdpi/ic_moonflow_app.png" width="112" height="112" alt="Moonswell（月涌）App 图标">
+  <img src="android-app/app/src/main/res/mipmap-xxxhdpi/ic_moonswell_app.png" width="112" height="112" alt="Moonswell（月涌）App 图标">
 </p>
 
 <h1 align="center">Moonswell</h1>

@@ -588,7 +588,7 @@
     <string name="genui_param_init_angle">初期振れ角</string>
     <string name="genui_param_freq">周波数 f</string>
     <string name="browser_system_default">システム標準ブラウザ</string>
-    <string name="browser_set_url_first">先に Antigravity Remote の URL を入力してください。</string>
+    <string name="browser_set_url_first">先にリモートサービスの URL を入力してください。</string>
     <!-- Built-in Tools, Skills, Overlay & Notifications Localization -->
     <string name="tool_desc_web_search">内蔵検索、Tavily、Brave Search でニュースやウェブページを探します。</string>
     <string name="tool_desc_web_fetch_page">ページの本文を取得し、質問に関連する箇所も探せます。</string>

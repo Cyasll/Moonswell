@@ -1,5 +1,10 @@
 # Moonswell 版本记录
 
+## 1.0.1-brand
+
+- 统一 Android 源码包、组件、图标资源和 Python 桥接的 Moonswell 命名。
+- 覆盖安装时可读取原有偏好、加密凭据和会话内容。使用过 Phone Use 的用户可在系统无障碍设置中重新启用 Moonswell 服务。
+
 ## 1.0.1
 
 - 全自动会话的常规 Phone Use 操作可连续执行，遇到敏感界面时可手动接管。

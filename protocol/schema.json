@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://antigravity.local/schemas/mobile-protocol-v1.json",
+  "$id": "https://moonswell.local/schemas/mobile-protocol-v1.json",
   "title": "Moonswell Mobile JSON-RPC 2.0 Envelope",
   "oneOf": [
     { "$ref": "#/$defs/Request" },
