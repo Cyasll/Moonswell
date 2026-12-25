@@ -1,16 +1,8 @@
-/** Moonswell GitHub Pages 版本与链接。 */
-export const SITE_CONFIG = Object.freeze({
-  productName: "Moonswell",
-  iconNameZh: "月涌",
-  version: "1.0.0",
-  minAndroid: "Android 11+",
-  phoneUseMinAndroid: "Android 14+",
-  releaseReady: true,
-  links: Object.freeze({
-    repository: "https://github.com/Cyasll/Moonswell",
-    releaseLatest: "https://github.com/Cyasll/Moonswell/releases/latest",
-    readme: "https://github.com/Cyasll/Moonswell#readme",
-    privacy: "https://github.com/Cyasll/Moonswell/blob/main/PRIVACY.md",
-    brandPolicy: "https://github.com/Cyasll/Moonswell/blob/main/TRADEMARKS.md",
-  }),
+/* 与已签名的 moonswell-android.json 保持一致。 */
+window.MOONSWELL = Object.freeze({
+  "versionName": "1.0.3",
+  "versionCode": 21,
+  "apk": "moonswell-v1.0.3.apk",
+  "size": 6576174,
+  "sha256": "ddc7bb644b2b2bd2409f3a75ed99e0cb60b819986eeadf05a8b660142afd113f"
 });
