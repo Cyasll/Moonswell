@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import com.moonswell.app.R
 import com.moonswell.app.data.AppLanguage
 import com.moonswell.app.ui.components.bouncyClickable
-import com.moonswell.app.ui.components.rememberHapticTrigger
 import com.moonswell.app.ui.i18n.localizedLabel
 import com.moonswell.app.ui.i18n.tr
 import com.moonswell.app.ui.theme.LocalSurfaceFrosted
@@ -46,7 +45,6 @@ fun LanguageSettingsScreen(
     val scheme = MaterialTheme.colorScheme
     val frosted = LocalSurfaceFrosted.current
     val surfaceAlpha = if (frosted) 0.80f else 0.94f
-    val triggerHaptic = rememberHapticTrigger()
 
     LazyColumn(
         modifier = Modifier
@@ -92,8 +90,7 @@ fun LanguageSettingsScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .bouncyClickable(pressedScale = 0.985f) {
-                        triggerHaptic()
+                    .bouncyClickable(focusShape = MaterialTheme.shapes.large, pressedScale = 0.985f) {
                         if (!selected) {
                             onSelectLanguage(lang)
                         }

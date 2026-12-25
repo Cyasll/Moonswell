@@ -7,8 +7,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.moonswell.app.system.MoonswellAccessibilityService
 import com.moonswell.app.R
 import com.moonswell.app.ui.i18n.tr
+
+@Composable
+internal fun PhoneUseDisclosure(recipient: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    PrivacyDialog(
+        title = tr(R.string.release_phone_title),
+        detail = if (android.os.Build.VERSION.SDK_INT >= 34) tr(R.string.release_phone_body, recipient)
+            else tr(R.string.phone_manual_disclosure),
+        onConfirm = {
+            onDismiss()
+            MoonswellAccessibilityService.openAccessibilitySettings(context)
+        },
+        onDismiss = onDismiss,
+    )
+}
 
 @Composable
 fun PrivacyDialog(

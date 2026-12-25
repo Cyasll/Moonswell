@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -32,9 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.moonswell.app.R
-import com.moonswell.app.data.MotionStyle
 import com.moonswell.app.data.ProviderType
-import com.moonswell.app.ui.theme.LocalMoonswellMotion
 import com.moonswell.app.ui.theme.LocalProviderIdentity
 import com.moonswell.app.ui.theme.ProviderThemes
 import com.moonswell.app.ui.theme.ProviderVisualIdentity
@@ -74,9 +73,9 @@ fun ProviderBrandLogo(
 /** The app mark uses the same crescent, seafoam accent and deep blue as the launcher. */
 @Composable
 fun MoonswellBadgeMark(
+    modifier: Modifier = Modifier,
     size: Dp = 22.dp,
     shape: androidx.compose.ui.graphics.Shape = CircleShape,
-    modifier: Modifier = Modifier,
 ) {
     Box(modifier.size(size).clip(shape).background(Color(0xFF0B2530)), contentAlignment = Alignment.Center) {
         Image(painterResource(R.drawable.ic_brand_moonswell), contentDescription = "Moonswell", modifier = Modifier.size(size * .76f))
@@ -89,6 +88,7 @@ fun MoonswellBadgeMark(
  */
 @Composable
 fun MoonswellGlyphMark(
+    modifier: Modifier = Modifier,
     size: Dp = 24.dp,
     crescentColors: List<Color> = listOf(
         MaterialTheme.colorScheme.primary,
@@ -98,7 +98,6 @@ fun MoonswellGlyphMark(
         MaterialTheme.colorScheme.tertiary,
         MaterialTheme.colorScheme.primary,
     ),
-    modifier: Modifier = Modifier,
 ) {
     androidx.compose.foundation.Canvas(modifier = modifier.size(size)) {
         val sx = this.size.width / 108f
@@ -152,9 +151,18 @@ fun ProviderThinkingIndicator(
     identity: ProviderVisualIdentity = LocalProviderIdentity.current,
     active: Boolean = true,
 ) {
-    val motion = LocalMoonswellMotion.current
     val scheme = MaterialTheme.colorScheme
-    val reduced = motion.style == MotionStyle.REDUCED || !active
+    val provider = when (identity) {
+            ProviderVisualIdentity.OPENAI -> ProviderType.OPENAI
+            ProviderVisualIdentity.ANTHROPIC -> ProviderType.ANTHROPIC
+            ProviderVisualIdentity.GEMINI -> ProviderType.GOOGLE
+            ProviderVisualIdentity.DEEPSEEK -> ProviderType.DEEPSEEK
+            ProviderVisualIdentity.CUSTOM -> null
+    }
+    if (!active || !allowAmbientMotion()) {
+        ProviderBrandLogo(provider = provider, size = size, openAiTint = scheme.onSurface, modifier = modifier)
+        return
+    }
 
     val transition = rememberInfiniteTransition(label = "providerIndicator")
     val spin by transition.animateFloat(
@@ -185,27 +193,16 @@ fun ProviderThinkingIndicator(
         label = "pulse",
     )
 
-    val effSpin = if (reduced) 0f else spin
-    val effPulse = if (reduced) 1f else pulse
-
-    val provider = when (identity) {
-        ProviderVisualIdentity.OPENAI -> ProviderType.OPENAI
-        ProviderVisualIdentity.ANTHROPIC -> ProviderType.ANTHROPIC
-        ProviderVisualIdentity.GEMINI -> ProviderType.GOOGLE
-        ProviderVisualIdentity.DEEPSEEK -> ProviderType.DEEPSEEK
-        ProviderVisualIdentity.CUSTOM -> null
-    }
-
     Box(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
-        if (!reduced && provider != null) {
+        if (provider != null) {
             androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
                 val width = 1.dp.toPx()
                 drawArc(
                     color = scheme.primary,
-                    startAngle = effSpin - 90f,
+                    startAngle = spin - 90f,
                     sweepAngle = 66f,
                     useCenter = false,
                     topLeft = Offset(width / 2, width / 2),
@@ -219,8 +216,8 @@ fun ProviderThinkingIndicator(
             size = size,
             openAiTint = scheme.onSurface,
             modifier = Modifier.graphicsLayer {
-                scaleX = effPulse
-                scaleY = effPulse
+                scaleX = pulse
+                scaleY = pulse
             },
         )
     }
@@ -231,8 +228,7 @@ fun ProviderThinkingIndicator(
  */
 @Composable
 fun Modifier.shimmerOverlay(active: Boolean): Modifier {
-    val motion = LocalMoonswellMotion.current
-    if (!active || motion.style == MotionStyle.REDUCED) return this
+    if (!active || !allowAmbientMotion()) return this
     val scheme = MaterialTheme.colorScheme
     val transition = rememberInfiniteTransition(label = "shimmerSweep")
     val progress by transition.animateFloat(
@@ -274,8 +270,10 @@ fun Modifier.providerLivingBorder(
     identity: ProviderVisualIdentity = LocalProviderIdentity.current,
 ): Modifier {
     val scheme = MaterialTheme.colorScheme
-    val motion = LocalMoonswellMotion.current
     if (!active) return this
+    if (!allowAmbientMotion()) return this.then(
+        Modifier.border(strokeWidth, scheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius))
+    )
 
     val transition = rememberInfiniteTransition(label = "livingBorder")
     val angle by transition.animateFloat(
@@ -297,8 +295,6 @@ fun Modifier.providerLivingBorder(
         label = "glowAlpha",
     )
 
-    val reduced = motion.style == MotionStyle.REDUCED
-
     return this.drawWithContent {
         drawContent()
         val strokePx = strokeWidth.toPx()
@@ -313,7 +309,7 @@ fun Modifier.providerLivingBorder(
 
         when (identity) {
             ProviderVisualIdentity.GEMINI -> {
-                val rad = (if (reduced) 45f else angle) * (PI / 180.0)
+                val rad = angle * (PI / 180.0)
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 val span = size.maxDimension * 0.7f
@@ -331,7 +327,7 @@ fun Modifier.providerLivingBorder(
                 )
             }
             ProviderVisualIdentity.DEEPSEEK -> {
-                val rad = (if (reduced) 45f else angle) * (PI / 180.0)
+                val rad = angle * (PI / 180.0)
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 val span = size.maxDimension * 0.7f
@@ -350,7 +346,7 @@ fun Modifier.providerLivingBorder(
             }
             ProviderVisualIdentity.ANTHROPIC -> {
                 drawRoundRect(
-                    color = ProviderThemes.ClaudeCoralDark.copy(alpha = if (reduced) 0.72f else glowAlpha),
+                    color = ProviderThemes.ClaudeCoralDark.copy(alpha = glowAlpha),
                     topLeft = rectTopLeft,
                     size = rectSize,
                     cornerRadius = cr,

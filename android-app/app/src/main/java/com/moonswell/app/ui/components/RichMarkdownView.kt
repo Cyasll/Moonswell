@@ -362,6 +362,16 @@ object MarkdownParser {
         return blocks
     }
 
+    /** Keep captions visible in old/streaming replies, without reading unverified local media. */
+    internal fun verifiedLinks(text: String, approved: Set<String>, fallback: String): String {
+        if ("-media://" !in text) return text
+        return mediaLinkRegex.replace(text) { match ->
+            val id = match.groupValues[3].toLongOrNull()
+            val kind = match.groupValues[2]
+            if (id != null && "$kind:$id" in approved) match.value else match.groupValues[1].ifBlank { fallback }
+        }
+    }
+
     internal fun extractMediaRefs(text: String): List<MediaLinkRef> =
         mediaLinkRegex.findAll(text).mapNotNull { m ->
             val id = m.groupValues[3].toLongOrNull() ?: return@mapNotNull null
@@ -441,15 +451,21 @@ fun RichMarkdownView(
     text: String,
     onCopyCode: (String) -> Unit,
     modifier: Modifier = Modifier,
+    approvedMedia: Set<String> = emptySet(),
 ) {
     val context = LocalContext.current
-    val localizedRes = LocalLocalizedResources.current ?: context.resources
+    val localizedRes = LocalLocalizedResources.current ?: androidx.compose.ui.platform.LocalResources.current
     val scheme = MaterialTheme.colorScheme
     val mediaFallback = tr(R.string.md_view_gallery_media)
-    val blocks = remember(text) { MarkdownParser.parse(text) }
+    val blocks = remember(text, approvedMedia, mediaFallback) {
+        MarkdownParser.parse(MarkdownParser.verifiedLinks(text, approvedMedia, mediaFallback))
+    }
+    val currentMedia = androidx.compose.runtime.rememberUpdatedState(approvedMedia)
     val onOpenMedia: (String, Long) -> Unit = remember(context, localizedRes) {
         { mediaType, mediaId ->
-            val ok = DeviceGalleryManager.openMediaInGallery(context, mediaType, mediaId)
+            val ok = "$mediaType:$mediaId" in currentMedia.value &&
+                DeviceGalleryManager.hasGalleryPermission(context) &&
+                DeviceGalleryManager.openMediaInGallery(context, mediaType, mediaId)
             if (!ok) {
                 Toast.makeText(context, localizedRes.getString(R.string.md_media_open_failed), Toast.LENGTH_SHORT).show()
             }
@@ -486,10 +502,10 @@ fun RichMarkdownView(
 
                 is MarkdownBlock.MathBlock -> DisplayMathFormulaCard(latex = block.latex)
 
-                is MarkdownBlock.MediaGalleryBlock -> MediaPreviewStrip(
-                    items = block.items,
-                    onOpenMedia = onOpenMedia,
-                )
+                is MarkdownBlock.MediaGalleryBlock -> {
+                    val valid = block.items.filter { "${it.mediaType}:${it.mediaId}" in approvedMedia }
+                    if (valid.isNotEmpty()) MediaPreviewStrip(items = valid, onOpenMedia = onOpenMedia)
+                }
 
                 is MarkdownBlock.Callout -> CalloutStickerCard(block = block, onOpenMedia = onOpenMedia)
 
@@ -676,7 +692,7 @@ private fun GalleryMediaPreviewCard(
                             Icon(Icons.Rounded.PlayCircleFilled, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                             val dur = meta?.durationSec ?: 0
                             Text(
-                                text = if (dur > 0) "${dur / 60}:${String.format("%02d", dur % 60)}" else tr(R.string.md_video),
+                                text = if (dur > 0) "${dur / 60}:${String.format(java.util.Locale.US, "%02d", dur % 60)}" else tr(R.string.md_video),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                             )

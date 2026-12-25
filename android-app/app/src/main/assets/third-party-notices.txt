@@ -6,9 +6,9 @@ Google AI Studio · https://aistudio.google.com/
 Claude by Anthropic · https://claude.com/
 DeepSeek · https://www.deepseek.com/
 
-The following coordinates come from the Android Gradle Plugin release SDK dependency report. It contains 92 artifacts and 46 platform, metadata or constraint records. R8 may remove unused classes.
+The Android release dependency graph includes 93 distinct runtime coordinates with binary artifacts and 46 platform, metadata or constraint entries. R8 may remove unused classes.
 
-AndroidX libraries and Material Design icons · The Android Open Source Project and Google LLC. Kotlin and Kotlinx libraries · JetBrains and contributors. Guava · The Guava Authors. JSpecify · the JSpecify authors. OkHttp and Okio · Square and contributors. See the notices below for components with additional terms.
+AndroidX libraries and Material Design icons · The Android Open Source Project and Google LLC. Kotlin and Kotlinx libraries · JetBrains and contributors. Guava · The Guava Authors. ZXing Core · ZXing authors (https://github.com/zxing/zxing). JSpecify · the JSpecify authors. OkHttp and Okio · Square and contributors. See the notices below for components with additional terms.
 
 Runtime artifacts (coordinate and license)
 
@@ -91,6 +91,7 @@ androidx.versionedparcelable:versionedparcelable:1.1.1  Apache-2.0
 androidx.window:window:1.5.0  Apache-2.0
 androidx.window:window-core-android:1.5.0  Apache-2.0
 com.google.guava:listenablefuture:1.0  Apache-2.0
+com.google.zxing:core:3.5.3  Apache-2.0
 com.squareup.okhttp3:okhttp:4.12.0  Apache-2.0
 com.squareup.okio:okio-jvm:3.6.0  Apache-2.0
 org.jetbrains:annotations:23.0.0  Apache-2.0

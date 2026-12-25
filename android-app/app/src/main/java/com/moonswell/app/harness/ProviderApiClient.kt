@@ -3,6 +3,7 @@ package com.moonswell.app.harness
 import com.moonswell.app.data.ApiKeyCard
 import com.moonswell.app.data.ProviderType
 import com.moonswell.app.data.ThinkingLevel
+import com.moonswell.app.data.ThinkingParameters
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -47,6 +48,7 @@ data class WireToolCall(
     val name: String,
     val argumentsJson: String,
     val thoughtSignature: String? = null,
+    val geminiCallId: String? = null,
 )
 
 data class WireImageAttachment(
@@ -79,6 +81,8 @@ data class RawTokenUsage(
     val reasoningTokens: Int = 0,
 )
 
+internal class IncompleteProviderStream : Exception("Incomplete response stream")
+
 sealed interface StreamChunk {
     data class ThinkingDelta(val text: String) : StreamChunk
     data class ResponseReasoning(val item: JsonObject) : StreamChunk
@@ -98,6 +102,8 @@ object ProviderApiClient {
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val httpClient = OkHttpClient.Builder()
+        // Every provider retry is a separate, metered attempt owned by AgentBackend.
+        .retryOnConnectionFailure(false)
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -137,6 +143,9 @@ object ProviderApiClient {
         return if (url.host == LEGACY_RESPONSES_HOST && url.encodedPath == "/") "$clean/v1" else clean
     }
 
+    /** An empty discovery response is distinct from a network or credentials error. */
+    internal class DiscoveryFailure(val status: Int) : java.io.IOException("HTTP $status")
+
     suspend fun fetchModels(card: ApiKeyCard, apiKey: String): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             require(apiKey.isNotBlank()) { "API Key 不能为空" }
@@ -150,7 +159,7 @@ object ProviderApiClient {
                         .get()
                         .build()
                     val body = executeForBody(req)
-                    val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: JsonArray(emptyList())
+                    val data = json.parseToJsonElement(body).jsonObject.getValue("data").jsonArray
                     data.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
                         .filter { id ->
                             val low = id.lowercase()
@@ -158,7 +167,7 @@ object ProviderApiClient {
                         }
                         .distinct()
                         .sortedDescending()
-                        .ifEmpty { card.provider.defaultModels }
+                        .filter { it.isNotBlank() }
                 }
 
                 ProviderType.GOOGLE -> {
@@ -168,7 +177,7 @@ object ProviderApiClient {
                         .get()
                         .build()
                     val body = executeForBody(req)
-                    val arr = json.parseToJsonElement(body).jsonObject["models"]?.jsonArray ?: JsonArray(emptyList())
+                    val arr = json.parseToJsonElement(body).jsonObject.getValue("models").jsonArray
                     arr.mapNotNull { elem ->
                         val obj = elem.jsonObject
                         val methods = obj["supportedGenerationMethods"]?.jsonArray
@@ -186,7 +195,7 @@ object ProviderApiClient {
                             compareByDescending<String> { geminiSortScore(it) }
                                 .thenByDescending { it },
                         )
-                        .ifEmpty { card.provider.defaultModels }
+                        .filter { it.isNotBlank() }
                 }
 
                 ProviderType.ANTHROPIC -> {
@@ -197,10 +206,10 @@ object ProviderApiClient {
                         .get()
                         .build()
                     val body = executeForBody(req)
-                    val arr = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: JsonArray(emptyList())
+                    val arr = json.parseToJsonElement(body).jsonObject.getValue("data").jsonArray
                     arr.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
                         .distinct()
-                        .ifEmpty { card.provider.defaultModels }
+                        .filter { it.isNotBlank() }
                 }
             }
         }
@@ -220,193 +229,14 @@ object ProviderApiClient {
         return score
     }
 
-    /**
-     * Pure Gemini thinkingConfig builder (unit-tested):
-     * - Gemini 3 & 4 series use `thinkingLevel` (`minimal`/`low`/`medium`/`high` or custom wire);
-     * - Gemini 2.5 series use `thinkingBudget` (never mix both!), supporting `budget:<N>` / numeric / `max`;
-     * - Returns null for `AUTO` or non-thinking legacy models so HTTP 400 is never triggered.
-     */
-    internal fun buildGeminiThinkingConfig(
-        modelId: String,
-        level: ThinkingLevel,
-        wireOverride: String = "",
-    ): JsonObject? {
-        val wire = wireOverride.trim().lowercase()
-        if (wire == "auto" || (wire.isEmpty() && level == ThinkingLevel.AUTO)) return null
-        val low = modelId.removePrefix("models/").lowercase()
-        val isGen3Or4 = low.startsWith("gemini-3") || low.startsWith("gemini-4")
-        val isGen25 = low.startsWith("gemini-2.5") || low.contains("thinking")
-        if (!isGen3Or4 && !isGen25) return null
+    internal fun buildGeminiThinkingConfig(modelId: String, level: ThinkingLevel, wireOverride: String = "") =
+        ThinkingParameters.buildGeminiThinkingConfig(modelId, level, wireOverride)
 
-        val isFlashOrLite = low.contains("flash") || low.contains("lite")
-        val isOff = wire in listOf("off", "none", "0") || (wire.isEmpty() && level == ThinkingLevel.OFF)
-        val explicitBudget = parseBudgetTokens(wire)
+    internal fun resolveOpenAiReasoningEffort(modelId: String, level: ThinkingLevel, wireOverride: String = "") =
+        ThinkingParameters.resolveOpenAiReasoningEffort(modelId, level, wireOverride)
 
-        return if (isGen3Or4) {
-            val apiLevel = when {
-                isOff -> if (isFlashOrLite) "minimal" else "low"
-                wire in listOf("minimal", "low", "medium", "high") -> wire
-                wire in listOf("xhigh", "max", "ultra") -> "high"
-                explicitBudget != null -> when {
-                    explicitBudget <= 0 -> if (isFlashOrLite) "minimal" else "low"
-                    explicitBudget <= 2048 -> "low"
-                    explicitBudget <= 8192 -> "medium"
-                    else -> "high"
-                }
-                wire.isNotEmpty() -> wire
-                level == ThinkingLevel.LOW -> "low"
-                level == ThinkingLevel.MEDIUM -> "medium"
-                level == ThinkingLevel.HIGH -> "high"
-                else -> return null
-            }
-            buildJsonObject {
-                put("thinkingLevel", apiLevel)
-                put("includeThoughts", !isOff)
-            }
-        } else {
-            val budget = when {
-                isOff -> if (isFlashOrLite) 0 else 128 // Gemini 2.5 Pro minimum is 128
-                explicitBudget != null -> explicitBudget.coerceIn(if (isFlashOrLite) 0 else 128, 65536)
-                wire == "minimal" -> 1024
-                wire == "low" -> 2048
-                wire == "medium" -> 8192
-                wire == "high" -> 16384
-                wire in listOf("xhigh", "max", "ultra") -> 32768
-                level == ThinkingLevel.LOW -> 1024
-                level == ThinkingLevel.MEDIUM -> 4096
-                level == ThinkingLevel.HIGH -> 16384
-                else -> return null
-            }
-            buildJsonObject {
-                put("thinkingBudget", budget)
-                put("includeThoughts", !isOff)
-            }
-        }
-    }
-
-    /**
-     * Pure OpenAI / OpenAI-compatible `reasoning_effort` mapper:
-     * Supports standard & extended reasoning tiers (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`)
-     * as well as any user-defined custom tier string for relays/new GPT models.
-     */
-    internal fun resolveOpenAiReasoningEffort(
-        modelId: String,
-        level: ThinkingLevel,
-        wireOverride: String = "",
-    ): String? {
-        val wire = wireOverride.trim().lowercase()
-        if (wire == "auto" || (wire.isEmpty() && level == ThinkingLevel.AUTO)) return null
-        val low = modelId.lowercase()
-        // DeepSeek native endpoint selects reasoning via model id (deepseek-reasoner vs deepseek-chat), not reasoning_effort
-        if (low.startsWith("deepseek")) return null
-        val isReasoning = low.startsWith("o1") || low.startsWith("o3") || low.startsWith("o4") ||
-            low.startsWith("gpt-5") || low.startsWith("gpt-6") || low.contains("reason") ||
-            low.contains("r1") || low.contains("qwq") || low.contains("thinking") ||
-            low.contains("grok-3-mini") || low.contains("grok-4")
-        if (!isReasoning) return null
-        val isLegacyO = low.startsWith("o1") || low.startsWith("o3") || low.startsWith("o4")
-        if (wire.isNotEmpty()) {
-            return when (wire) {
-                "off", "none", "0" -> if (isLegacyO) "low" else "none"
-                "minimal", "low", "medium", "high", "xhigh", "max" -> wire
-                else -> if (wire.startsWith("budget:")) "high" else wire
-            }
-        }
-        return when (level) {
-            ThinkingLevel.OFF -> if (isLegacyO) "low" else "minimal"
-            ThinkingLevel.LOW -> "low"
-            ThinkingLevel.MEDIUM -> "medium"
-            ThinkingLevel.HIGH -> "high"
-            ThinkingLevel.AUTO -> null
-        }
-    }
-
-    internal data class AnthropicThinkingSpec(
-        val thinkingObj: JsonObject? = null,
-        val outputConfigObj: JsonObject? = null,
-        val maxTokens: Int = 4096,
-    )
-
-    /** Pure Anthropic thinking & effort mapper guaranteeing `max_tokens > budget_tokens`, supporting `max` & `budget:<N>`. */
-    internal fun buildAnthropicThinkingSpec(
-        modelId: String,
-        level: ThinkingLevel,
-        wireOverride: String = "",
-    ): AnthropicThinkingSpec {
-        val wire = wireOverride.trim().lowercase()
-        if (wire == "auto" || (wire.isEmpty() && level == ThinkingLevel.AUTO)) {
-            return AnthropicThinkingSpec(maxTokens = 4096)
-        }
-        val low = modelId.lowercase()
-        val isAdaptive = low.contains("-5") || low.contains("fable") ||
-            low.contains("4-6") || low.contains("4-7") || low.contains("4-8") ||
-            low.contains("4.6") || low.contains("4.7")
-        val supportsExtended = isAdaptive || low.contains("3-7") || low.contains("3.7") ||
-            low.contains("claude-4") || low.contains("sonnet-4") || low.contains("opus-4") || low.contains("haiku-4")
-        if (!supportsExtended) return AnthropicThinkingSpec(maxTokens = 4096)
-
-        val isOff = wire in listOf("off", "none", "0") || (wire.isEmpty() && level == ThinkingLevel.OFF)
-        if (isOff) {
-            return if (isAdaptive) {
-                AnthropicThinkingSpec(
-                    outputConfigObj = buildJsonObject { put("effort", "low") },
-                    maxTokens = 4096,
-                )
-            } else {
-                AnthropicThinkingSpec(maxTokens = 4096)
-            }
-        }
-
-        val explicitBudget = parseBudgetTokens(wire)
-        return if (isAdaptive && explicitBudget == null) {
-            val effort = when {
-                wire in listOf("minimal", "low") -> "low"
-                wire == "medium" -> "medium"
-                wire == "high" -> "high"
-                wire in listOf("xhigh", "max", "ultra") -> "max"
-                wire.isNotEmpty() -> wire
-                level == ThinkingLevel.LOW -> "low"
-                level == ThinkingLevel.MEDIUM -> "medium"
-                level == ThinkingLevel.HIGH -> "high"
-                else -> "medium"
-            }
-            val maxTok = when (effort) {
-                "max" -> 32768
-                "high" -> 16384
-                else -> 8192
-            }
-            AnthropicThinkingSpec(
-                thinkingObj = buildJsonObject { put("type", "adaptive") },
-                outputConfigObj = buildJsonObject { put("effort", effort) },
-                maxTokens = maxTok,
-            )
-        } else {
-            val budget = when {
-                explicitBudget != null -> explicitBudget.coerceIn(1024, 65536)
-                wire in listOf("minimal", "low") -> 2048
-                wire == "medium" -> 8192
-                wire == "high" -> 16384
-                wire in listOf("xhigh", "max", "ultra") -> 32768
-                level == ThinkingLevel.LOW -> 1536
-                level == ThinkingLevel.MEDIUM -> 4096
-                level == ThinkingLevel.HIGH -> 10240
-                else -> 4096
-            }
-            AnthropicThinkingSpec(
-                thinkingObj = buildJsonObject {
-                    put("type", "enabled")
-                    put("budget_tokens", budget)
-                },
-                maxTokens = budget + 4096,
-            )
-        }
-    }
-
-    private fun parseBudgetTokens(wire: String): Int? {
-        if (wire.isEmpty()) return null
-        val cleaned = wire.removePrefix("budget:").trim()
-        return cleaned.toIntOrNull()?.takeIf { it >= 0 }
-    }
+    internal fun buildAnthropicThinkingSpec(modelId: String, level: ThinkingLevel, wireOverride: String = "") =
+        ThinkingParameters.buildAnthropicThinkingSpec(modelId, level, wireOverride)
 
     fun streamTurn(
         card: ApiKeyCard,
@@ -436,7 +266,7 @@ object ProviderApiClient {
                     executeSse(req, finished = { stream.completed }) { data ->
                         if (data != "[DONE]") stream.accept(json.parseToJsonElement(data).jsonObject) { emit(it) }
                     }
-                    check(stream.completed) { "Responses stream ended before completion" }
+                    if (!stream.completed) throw IncompleteProviderStream()
                 } else {
                     streamOpenAiCompatible(base, apiKey, modelId, systemPrompt, messages, tools, thinkingLevel, thinkingTierWire) {
                         emit(it)
@@ -597,14 +427,15 @@ object ProviderApiClient {
         val pendingNames = mutableMapOf<Int, String>()
         val pendingArgs = mutableMapOf<Int, StringBuilder>()
 
-        executeSse(req) { data ->
-            if (data == "[DONE]") return@executeSse
-            val obj = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return@executeSse
+        var reason: String? = null
+        val done = executeSse(req) { data ->
+            val obj = streamObject(data)
 
             (obj["usage"] as? JsonObject)?.let { u ->
                 val promptTotal = u["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: 0
-                val cached = (u["prompt_tokens_details"] as? JsonObject)
-                    ?.get("cached_tokens")?.jsonPrimitive?.intOrNull ?: 0
+                val cached = ((u["prompt_tokens_details"] as? JsonObject)
+                    ?.get("cached_tokens")?.jsonPrimitive?.intOrNull
+                    ?: u["prompt_cache_hit_tokens"]?.jsonPrimitive?.intOrNull ?: 0).coerceAtLeast(0)
                 val output = u["completion_tokens"]?.jsonPrimitive?.intOrNull ?: 0
                 val reasoning = (u["completion_tokens_details"] as? JsonObject)
                     ?.get("reasoning_tokens")?.jsonPrimitive?.intOrNull ?: 0
@@ -621,7 +452,12 @@ object ProviderApiClient {
             }
 
             val choices = obj["choices"] as? JsonArray ?: return@executeSse
-            val delta = (choices.firstOrNull() as? JsonObject)?.get("delta") as? JsonObject ?: return@executeSse
+            val choice = choices.firstOrNull() as? JsonObject ?: return@executeSse
+            choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let {
+                reason = it
+                emit(StreamChunk.FinishReason(it))
+            }
+            val delta = choice["delta"] as? JsonObject ?: return@executeSse
 
             delta["reasoning_content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let {
                 emit(StreamChunk.ThinkingDelta(it))
@@ -643,6 +479,9 @@ object ProviderApiClient {
             }
         }
 
+        if ((!done && reason == null) ||
+            (pendingNames.isNotEmpty() && reason != null && reason !in setOf("stop", "tool_calls", "function_call"))
+        ) throw IncompleteProviderStream()
         pendingNames.keys.sorted().forEach { idx ->
             val name = pendingNames[idx].orEmpty()
             if (name.isNotBlank()) {
@@ -872,9 +711,13 @@ object ProviderApiClient {
         val activeThinkingText = StringBuilder()
         val activeThinkingSig = StringBuilder()
 
-        executeSse(req) { data ->
-            val obj = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return@executeSse
+        var stopped = false
+        var reason: String? = null
+        val calls = mutableListOf<WireToolCall>()
+        executeSse(req, finished = { stopped }) { data ->
+            val obj = streamObject(data)
             when (obj["type"]?.jsonPrimitive?.contentOrNull) {
+                "message_stop" -> stopped = true
                 "message_start" -> {
                     val u = obj["message"]?.jsonObject?.get("usage") as? JsonObject
                     if (u != null) {
@@ -934,15 +777,11 @@ object ProviderApiClient {
                     }
                     val name = activeToolName
                     if (!name.isNullOrBlank()) {
-                        emit(
-                            StreamChunk.ToolCallReady(
-                                WireToolCall(
-                                    id = activeToolId ?: "toolu_${UUID.randomUUID().toString().take(8)}",
-                                    name = name,
-                                    argumentsJson = activeToolJson.toString().ifBlank { "{}" },
-                                ),
-                            ),
-                        )
+                        calls.add(WireToolCall(
+                            id = activeToolId ?: "toolu_${UUID.randomUUID().toString().take(8)}",
+                            name = name,
+                            argumentsJson = activeToolJson.toString().ifBlank { "{}" },
+                        ))
                         activeToolId = null
                         activeToolName = null
                         activeToolJson.clear()
@@ -950,11 +789,15 @@ object ProviderApiClient {
                 }
                 "message_delta" -> {
                     (obj["delta"] as? JsonObject)?.get("stop_reason")?.jsonPrimitive?.contentOrNull?.let {
+                        reason = it
                         emit(StreamChunk.FinishReason(it))
                     }
                     val u = obj["usage"] as? JsonObject
                     if (u != null) {
                         outTok = u["output_tokens"]?.jsonPrimitive?.intOrNull ?: outTok
+                        inTok = u["input_tokens"]?.jsonPrimitive?.intOrNull ?: inTok
+                        cacheRead = u["cache_read_input_tokens"]?.jsonPrimitive?.intOrNull ?: cacheRead
+                        cacheWrite = u["cache_creation_input_tokens"]?.jsonPrimitive?.intOrNull ?: cacheWrite
                     }
                 }
             }
@@ -972,6 +815,10 @@ object ProviderApiClient {
                 ),
             )
         }
+        if (!stopped || activeToolName != null || (calls.isNotEmpty() && reason != "tool_use")) {
+            throw IncompleteProviderStream()
+        }
+        calls.forEach { emit(StreamChunk.ToolCallReady(it)) }
     }
 
     private suspend fun streamGemini(
@@ -986,6 +833,7 @@ object ProviderApiClient {
         emit: suspend (StreamChunk) -> Unit,
     ) {
         val cleanModel = modelId.removePrefix("models/")
+        val declaredIds = messages.flatMap { it.toolCalls }.mapNotNull { it.geminiCallId }.toSet()
         val thinkingCfg = buildGeminiThinkingConfig(cleanModel, thinkingLevel, thinkingTierWire)
         val bodyJson = buildJsonObject {
             if (thinkingCfg != null) {
@@ -1062,6 +910,7 @@ object ProviderApiClient {
                                                             put(
                                                                 "functionCall",
                                                                 buildJsonObject {
+                                                                    tc.geminiCallId?.let { put("id", it) }
                                                                     put("name", tc.name)
                                                                     put("args", argsObj)
                                                                 },
@@ -1088,6 +937,7 @@ object ProviderApiClient {
                                                 put(
                                                     "functionResponse",
                                                     buildJsonObject {
+                                                        tm.toolCallId?.takeIf { it in declaredIds }?.let { put("id", it) }
                                                         put("name", tm.toolName ?: "tool")
                                                         put("response", buildJsonObject { put("result", tm.content) })
                                                     },
@@ -1169,25 +1019,28 @@ object ProviderApiClient {
             .post(json.encodeToString(bodyJson).toRequestBody(jsonMediaType))
             .build()
 
-        var lastUsage: RawTokenUsage? = null
+        var reason: String? = null
+        val calls = mutableListOf<WireToolCall>()
         executeSse(req) { data ->
-            val obj = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return@executeSse
+            val obj = streamObject(data)
             (obj["usageMetadata"] as? JsonObject)?.let { u ->
                 val promptTotal = u["promptTokenCount"]?.jsonPrimitive?.intOrNull ?: 0
                 val cached = u["cachedContentTokenCount"]?.jsonPrimitive?.intOrNull ?: 0
                 val out = u["candidatesTokenCount"]?.jsonPrimitive?.intOrNull ?: 0
                 val thoughts = u["thoughtsTokenCount"]?.jsonPrimitive?.intOrNull ?: 0
-                lastUsage = RawTokenUsage(
+                val reported = RawTokenUsage(
                     inputTokens = (promptTotal - cached).coerceAtLeast(0),
                     outputTokens = out + thoughts,
                     cacheReadTokens = cached,
                     reasoningTokens = thoughts,
                 )
+                emit(StreamChunk.UsageReport(reported))
             }
 
             val candidates = obj["candidates"] as? JsonArray ?: return@executeSse
             val firstCand = candidates.firstOrNull() as? JsonObject ?: return@executeSse
             firstCand["finishReason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { fr ->
+                reason = fr
                 emit(StreamChunk.FinishReason(fr))
             }
             val parts = firstCand["content"]?.jsonObject
@@ -1204,21 +1057,19 @@ object ProviderApiClient {
                     val args = fc["args"]?.toString() ?: "{}"
                     val sig = part["thoughtSignature"]?.jsonPrimitive?.contentOrNull
                         ?: part["thought_signature"]?.jsonPrimitive?.contentOrNull
-                    emit(
-                        StreamChunk.ToolCallReady(
-                            WireToolCall(
-                                id = "gem_${UUID.randomUUID().toString().take(8)}",
-                                name = name,
-                                argumentsJson = args,
-                                thoughtSignature = sig,
-                            ),
-                        ),
-                    )
+                    val declared = fc["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    calls.add(WireToolCall(
+                        geminiCallId = declared,
+                        id = declared ?: "gem_${UUID.randomUUID().toString().take(8)}",
+                        name = name,
+                        argumentsJson = args,
+                        thoughtSignature = sig,
+                    ))
                 }
             }
         }
-
-        lastUsage?.let { emit(StreamChunk.UsageReport(it)) }
+        if (reason == null || (calls.isNotEmpty() && reason != "STOP")) throw IncompleteProviderStream()
+        calls.forEach { emit(StreamChunk.ToolCallReady(it)) }
     }
 
     /**
@@ -1299,15 +1150,24 @@ object ProviderApiClient {
 
     private fun executeForBody(req: Request): String {
         httpClient.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                error("HTTP ${resp.code}: ${extractFriendlyError(raw)}")
-            }
-            return raw
+            if (!resp.isSuccessful) throw DiscoveryFailure(resp.code)
+            return resp.body?.string().orEmpty()
         }
     }
 
-    private suspend fun executeSse(req: Request, finished: () -> Boolean = { false }, onData: suspend (String) -> Unit) {
+    private fun streamObject(data: String): JsonObject {
+        val obj = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull()
+            ?: throw IncompleteProviderStream()
+        if (obj["error"] is JsonObject || (obj["type"] as? JsonPrimitive)?.contentOrNull == "error") {
+            throw IncompleteProviderStream()
+        }
+        return obj
+    }
+
+    /** A normal TCP EOF is not proof that a streamed model decision was complete. */
+    private suspend fun executeSse(
+        req: Request, finished: () -> Boolean = { false }, onData: suspend (String) -> Unit,
+    ): Boolean {
         val call = httpClient.newCall(req)
         val cancellation = Job(currentCoroutineContext()[Job])
         cancellation.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
@@ -1332,16 +1192,19 @@ object ProviderApiClient {
                                 if (dataBuffer.isNotEmpty()) {
                                     val payload = dataBuffer.toString()
                                     dataBuffer.clear()
-                                    if (payload == "[DONE]") return
+                                    if (payload == "[DONE]") return true
                                     onData(payload)
-                                    if (finished()) return
+                                    if (finished()) return true
                                 }
                             }
                         }
                     }
                     if (dataBuffer.isNotEmpty()) {
-                        onData(dataBuffer.toString())
+                        val payload = dataBuffer.toString()
+                        if (payload == "[DONE]") return true
+                        onData(payload)
                     }
+                    return finished()
                 }
             }
         } catch (failure: java.io.IOException) {

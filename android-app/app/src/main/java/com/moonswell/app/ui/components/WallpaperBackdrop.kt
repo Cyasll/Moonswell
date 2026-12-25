@@ -9,7 +9,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import com.moonswell.app.ui.theme.LocalBackdropLabel
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -24,31 +32,51 @@ import com.moonswell.app.data.WallpaperStyle
 import com.moonswell.app.system.PersonalizationStorage
 
 /**
- * Tasteful 4-mode wallpaper fusion layer designed to avoid visual noise behind text:
- * - HEADER_FADE: Atmospheric top 40% photo gently melting into pure Material 3 surface
- * - AMBIENT_MIST: Heavy blur low-opacity painterly color wash (Apple Music lyrics aesthetic)
- * - FROSTED_GLASS: Soft blurred canvas paired with translucent frosted glass cards
- * - CHAT_ONLY: Atmospheric header fade shown exclusively on the main Chat Workspace
+ * A transparent background must still support small labels on the brightest or darkest photo.
+ * Reserve just the necessary contrast first, then map the full user slider onto the remaining range.
  */
+internal fun wallpaperScrim(surface: Color, label: Color, strength: Float): Float {
+    val base = surface.luminance()
+    val ink = label.luminance()
+    val dark = ink > base
+    val extreme = if (dark) Color.White else Color.Black
+    var low = 0f
+    var high = 1f
+    repeat(10) {
+        val alpha = (low + high) / 2f
+        val bg = surface.copy(alpha = alpha).compositeOver(extreme).luminance()
+        val contrast = if (dark) (ink + .05f) / (bg + .05f) else (bg + .05f) / (ink + .05f)
+        if (contrast < 4.6f) low = alpha else high = alpha
+    }
+    val amount = ((strength - .15f) / .75f).coerceIn(0f, 1f)
+    return high + (1f - high) * amount * .84f
+}
+
 @Composable
 fun AppBackdropLayer(
     visual: VisualBrandingConfig,
     auroraEnabled: Boolean,
     isDark: Boolean,
-    isOnWorkspace: Boolean = true,
     modifier: Modifier = Modifier,
+    isOnWorkspace: Boolean = true,
+    preview: android.graphics.Bitmap? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val imageBitmap = remember(visual.wallpaperPath, visual.wallpaperRevision) {
-        PersonalizationStorage.loadWallpaperBitmap(visual.wallpaperPath)?.asImageBitmap()
+    val activeBitmap = if (preview != null) preview.asImageBitmap()
+    else if (visual.wallpaperPath.isBlank() || (visual.wallpaperStyle == WallpaperStyle.CHAT_ONLY && !isOnWorkspace)) null
+    else key(visual.wallpaperPath, visual.wallpaperRevision) {
+        val image by produceState<android.graphics.Bitmap?>(null) {
+            value = withContext(Dispatchers.IO) { PersonalizationStorage.loadWallpaperBitmap(visual.wallpaperPath) }
+        }
+        image?.asImageBitmap()
     }
-
-    val activeBitmap = if (visual.wallpaperStyle != WallpaperStyle.CHAT_ONLY || isOnWorkspace) {
-        imageBitmap
-    } else null
 
     Box(modifier = modifier.fillMaxSize()) {
         if (activeBitmap != null) {
+            val label = LocalBackdropLabel.current.takeUnless { it == Color.Unspecified } ?: scheme.onSurface
+            val shield = remember(scheme.background, label, visual.wallpaperScrimAlpha) {
+                wallpaperScrim(scheme.background, label, visual.wallpaperScrimAlpha)
+            }
             when (visual.wallpaperStyle) {
                 WallpaperStyle.HEADER_FADE, WallpaperStyle.CHAT_ONLY -> {
                     val blurRadius = visual.wallpaperBlurDp.coerceIn(0f, 20f)
@@ -68,7 +96,6 @@ fun AppBackdropLayer(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .alpha(1f - visual.wallpaperScrimAlpha * 0.45f)
                                 .then(blurMod),
                         )
                         // Smooth atmospheric melt from photo into exact Material 3 background
@@ -78,9 +105,9 @@ fun AppBackdropLayer(
                                 .background(
                                     Brush.verticalGradient(
                                         colorStops = arrayOf(
-                                            0.0f to scheme.background.copy(alpha = (visual.wallpaperScrimAlpha * 0.42f).coerceIn(0.12f, 0.55f)),
-                                            0.55f to scheme.background.copy(alpha = (visual.wallpaperScrimAlpha * 0.82f).coerceIn(0.45f, 0.88f)),
-                                            0.88f to scheme.background.copy(alpha = 0.97f),
+                                            0.0f to scheme.background.copy(alpha = shield),
+                                            0.55f to scheme.background.copy(alpha = shield + (1f - shield) * .36f),
+                                            0.88f to scheme.background.copy(alpha = shield + (1f - shield) * .92f),
                                             1.0f to scheme.background,
                                         ),
                                     ),
@@ -101,7 +128,7 @@ fun AppBackdropLayer(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha((1f - visual.wallpaperScrimAlpha * 0.65f).coerceIn(0.18f, 0.42f))
+                            .alpha(1f - shield)
                             .then(blurMod),
                     )
                     Box(
@@ -135,7 +162,7 @@ fun AppBackdropLayer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(scheme.background.copy(alpha = visual.wallpaperScrimAlpha.coerceIn(0.35f, 0.84f))),
+                            .background(scheme.background.copy(alpha = shield)),
                     )
                 }
             }

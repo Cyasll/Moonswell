@@ -6,18 +6,23 @@ Code contributions use Apache-2.0. Sign off each commit with `git commit -s` usi
 
 ## Build and verify
 
-Use Linux with JDK 17, Android SDK 36, and Python 3.11 or later. The Android app targets API 35 and runs on API 30 and later. Release verification uses a Pixel 9 emulator on Android 15 or later. Run each command block from the repository root.
+Use Linux with JDK 17, Android SDK 36, and Python 3.11 or later. The Android app targets API 35 and runs on API 30 and later. Release verification uses a Pixel 9 Pro emulator on Android 15 or later. Run each command block from the repository root.
 
 ### Android app
 
 ```sh
 cd android-app
 ./gradlew testDebugUnitTest lintDebug assembleRelease
+python3 -B -m unittest discover -s tools -p 'test*.py'
 ```
 
 Without signing configured, `assembleRelease` produces an unsigned APK. Use `./gradlew assembleDebug` from `android-app` for a build you can install locally. Pull request workflows build and test the app. The maintainer manages signing keys for official releases separately.
 
-### Python bridge
+See [Android release checks](android-app/docs/android-release.md) for device tests, signing and update metadata. When changing dependencies, review the resolved release classpath, [bundled credits](android-app/app/src/main/assets/third-party-notices.txt) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+### Python reference bridge
+
+The existing Python project is a separate reference implementation. Android 1.0.3 disables computer pairing in release builds. Track the planned macOS and Codex integration in the [roadmap](TODO.md#english).
 
 ```sh
 cd mcp-bridge
@@ -38,4 +43,4 @@ Review any new lint findings. Add a regression test when you change privacy or h
 
 每个 PR 聚焦一个改动，说明它对用户有什么影响，以及你是怎么验证的。界面改动请附上使用示例数据的前后截图。调整权限时，写明会共享什么、发给谁，以及拒绝或撤回后的行为。
 
-代码贡献采用 Apache-2.0，请用 `git commit -s` 签署 DCO。Android 和 Python 桥接可按上方命令分别验证。 [安全与隐私反馈](SECURITY.md)
+代码贡献采用 Apache-2.0，请用 `git commit -s` 签署 DCO。Android 和 Python 参考实现可按上方命令分别验证。调整依赖时请同步核对应用内和仓库的第三方声明。正式版关闭电脑配对入口，MCP Bridge 后续计划见 [TODO](TODO.md)。 [安全与隐私反馈](SECURITY.md)

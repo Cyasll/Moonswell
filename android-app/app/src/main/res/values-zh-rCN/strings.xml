@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">Moonswell</string>
     <string name="accessibility_service_label">Moonswell Phone Use</string>
-    <string name="accessibility_service_summary">授权后查看屏幕并在其他应用中操作</string>
-    <string name="accessibility_service_description">获准后，Phone Use 可以读取其他应用的屏幕内容、截图、点击、滑动和输入。运行时可随时点「停止」。遇到支付、密码等受保护的界面时，由你接手。</string>
+    <string name="accessibility_service_summary">协助操作其他应用。Android 11–13 仅支持手动操作。</string>
+    <string name="accessibility_service_description">Android 14 及以上允许 Phone Use 按授权在其他应用中读屏、截图、点击、滑动和输入。Android 11–13 由你手动操作。支付、密码等受保护界面需要你亲自处理。随时可点「停止」。</string>
 
     <!-- 导航与底部栏 -->
     <string name="tab_workspace">对话</string>
@@ -34,36 +34,22 @@
     <string name="lang_system">跟随系统</string>
     <string name="lang_section_title">语言 / Language</string>
     <string name="lang_section_subtitle">选择 Moonswell 的显示语言</string>
-    <string name="lang_switched_toast">已切换语言：%1$s</string>
 
     <!-- 设置中心 -->
     <string name="settings_title">设置</string>
-    <string name="settings_brand_subtitle">版本 %1$s</string>
-    <string name="settings_theme_title">主题与动效</string>
-    <string name="settings_theme_subtitle">配色、深色模式和动效</string>
-    <string name="settings_visual_title">视觉、图标与光标</string>
-    <string name="settings_visual_subtitle">字体、背景、桌面图标和光标</string>
-    <string name="settings_layout_title">布局与导航</string>
-    <string name="settings_layout_subtitle">导航栏、对话首页和默认工具权限</string>
-    <string name="settings_acp_title">ACP 与远程入口</string>
-    <string name="settings_acp_subtitle">打开远程页面或配置 ACP 网关</string>
 
     <!-- 对话工作台 -->
     <string name="chat_new_session">新会话</string>
     <string name="chat_input_placeholder">输入消息，或用 @ 选择工具…</string>
     <string name="chat_input_with_attachment">添加问题，或直接发送附件…</string>
     <string name="chat_parsing_attachments">正在处理附件…</string>
-    <string name="chat_chip_attach">附件</string>
     <string name="chat_chip_mention">工具</string>
     <string name="chat_chip_thinking">思考</string>
     <string name="chat_attach_sheet_title">添加附件</string>
-    <string name="chat_attach_sheet_desc">可添加照片、PDF、文本、表格或代码文件。</string>
     <string name="chat_attach_photos_title">相册图片</string>
     <string name="chat_attach_photos_sub">一次最多选 4 张</string>
     <string name="chat_attach_files_title">文档 / 代码</string>
     <string name="chat_attach_files_sub">PDF、文本、CSV 或代码</string>
-    <string name="chat_thinking_sheet_title">调整思考等级</string>
-    <string name="chat_thinking_sheet_desc">滑动选择当前模型的思考等级，也可以自定义档位。</string>
     <string name="chat_welcome_openai">今天想聊些什么？</string>
     <string name="chat_welcome_anthropic">今天想做些什么？</string>
     <string name="chat_welcome_default">Moonswell</string>
@@ -79,8 +65,6 @@
     <string name="thinking_thumb_orb">实心圆点</string>
     <string name="thinking_thumb_lunar_desc">滑块上的月相会随思考等级变化。</string>
     <string name="thinking_thumb_orb_desc">带柔和光晕的实心圆点</string>
-    <string name="thinking_thumb_section_title">思考滑块样式</string>
-    <string name="thinking_thumb_section_desc">选择思考滑块上拖动按钮的样式。</string>
     <string name="thinking_customize_tiers">自定义档位</string>
     <string name="thinking_add_tier_title">添加自定义档位</string>
     <string name="thinking_tier_label_hint">显示名（如 超高）</string>
@@ -97,10 +81,7 @@
 
     <!-- Provider 与主题 -->
     <string name="provider_custom">自定义</string>
-    <string name="theme_title">主题与动效</string>
-    <string name="theme_provider_style">服务商主题</string>
     <string name="theme_auto_match">跟随当前模型的服务商</string>
-    <string name="theme_more_presets">更多预设</string>
     <string name="theme_dark_mode">外观模式</string>
     <string name="theme_dark_system">跟随系统</string>
     <string name="theme_dark_light">浅色</string>
@@ -131,7 +112,6 @@
     <string name="motion_reduced">减少动效</string>
 
     <!-- 视觉工坊与光标 -->
-    <string name="visual_title">视觉与图标</string>
     <string name="font_system">系统默认</string>
     <string name="font_sans">无衬线</string>
     <string name="font_serif">衬线</string>
@@ -141,8 +121,6 @@
     <string name="wallpaper_mist">弥散光感</string>
     <string name="wallpaper_frosted">磨砂玻璃</string>
     <string name="wallpaper_chat">仅对话页</string>
-    <string name="cursor_section_title">Phone Use 光标</string>
-    <string name="cursor_section_desc">选择 Phone Use 操作屏幕时显示的光标。</string>
     <string name="cursor_droplet">弦月水滴</string>
     <string name="cursor_droplet_desc">默认的月牙形光标</string>
     <string name="cursor_orb">流光圆点</string>
@@ -156,11 +134,11 @@
 
     <!-- 权限模板 -->
     <string name="perm_strict">严格审核</string>
-    <string name="perm_strict_summary">工具运行前逐次确认</string>
-    <string name="perm_balanced">平衡模式</string>
-    <string name="perm_balanced_summary">只读的内置工具可直接运行，其他工具需确认。</string>
-    <string name="perm_turbo">全自动</string>
-    <string name="perm_turbo_summary">常规 Phone Use 操作自动运行，画面可能发送给所选模型服务。遇到敏感界面时手动接管。</string>
+    <string name="perm_strict_summary">逐项审核有风险且未在本对话授权的操作。</string>
+    <string name="perm_balanced">按需执行</string>
+    <string name="perm_balanced_summary">敏感或风险不明的操作需要确认。</string>
+    <string name="perm_turbo">完全访问</string>
+    <string name="perm_turbo_summary">已启用工具免 App 逐项审批，仍受系统权限和 CLI 限制。</string>
 
     <!-- 插件、Skill 与记忆卡片图谱 -->
     <string name="plugins_title">插件与记忆</string>
@@ -179,8 +157,6 @@
     <string name="memory_cat_fact">重要事实</string>
     <string name="memory_cat_workflow">工作流</string>
     <string name="memory_cat_custom">自定义</string>
-    <string name="memory_links_count">关联 %1$d</string>
-    <string name="memory_backlinks_count">被引用 %1$d</string>
     <string name="memory_editor_new">新建记忆卡片</string>
     <string name="memory_editor_edit">编辑记忆卡片</string>
     <string name="memory_field_title">记忆标题</string>
@@ -199,11 +175,11 @@
     <string name="keys_title">密钥库</string>
     <string name="keys_new">新建密钥</string>
     <string name="keys_edit">编辑密钥</string>
-    <string name="stats_title">用量统计</string>
-    <string name="stats_range_hour">小时</string>
-    <string name="stats_range_day">日</string>
-    <string name="stats_range_week">周</string>
-    <string name="stats_range_month">月</string>
+    <string name="stats_title">使用统计</string>
+    <string name="stats_range_hour">近 24 小时</string>
+    <string name="stats_range_day">近 14 天</string>
+    <string name="stats_range_week">近 12 周</string>
+    <string name="stats_range_month">近 12 个月</string>
     <string name="stats_metric_tokens">Tokens</string>
     <string name="stats_metric_cost">估算费用</string>
     <string name="stats_metric_cache">缓存</string>
@@ -211,8 +187,6 @@
     <string name="widget_today">今日摘要</string>
     <string name="widget_trend">7 日趋势</string>
     <string name="widget_none">隐藏</string>
-    <string name="layout_title">布局与导航</string>
-    <string name="acp_title">ACP 与远程入口</string>
 
     <!-- Comprehensive UI Localization -->
     <string name="thinking_desc_off">直接回答，优先响应速度。</string>
@@ -268,7 +242,6 @@
     <string name="callout_warning">警告</string>
     <string name="callout_caution">危险</string>
     <string name="lang_system_desc">与手机的显示语言一致</string>
-    <string name="chat_setup_key">配置密钥</string>
     <string name="chat_unbound_key">未绑定密钥</string>
     <string name="chat_readonly_sub">只读子会话</string>
     <string name="chat_readonly_sub_banner">这是主会话交给模型的子任务。你可以在这里查看进度。</string>
@@ -285,17 +258,13 @@
     <string name="chat_cost">开销</string>
     <string name="chat_hud_sys">系统 %1$s</string>
     <string name="chat_hud_chat">对话 %1$s</string>
-    <string name="chat_hud_tools">工具 %1$s</string>
-    <string name="chat_hud_budget">预算 $%1$s / $%2$s</string>
+    <string name="chat_hud_budget">预算 %1$s / $%2$s</string>
     <string name="chat_hud_window">窗口 %1$s</string>
-    <string name="chat_compact_not_needed">这段对话目前无需压缩。</string>
     <string name="chat_compacted_toast">已压缩对话中的早期消息</string>
     <string name="chat_max_attachments_toast">单条消息最多附加 6 个附件</string>
-    <string name="chat_read_failed">读取失败</string>
     <string name="chat_need_key_toast">在「密钥」中添加 API Key 后开始对话。</string>
     <string name="chat_need_a11y_toast">请在权限面板开启 Moonswell Phone Use。</string>
     <string name="chat_attachment_session_title">附件对话</string>
-    <string name="chat_open_remote_failed">无法打开 Remote</string>
     <string name="chat_user_stopped_reason">任务已停止。</string>
     <plurals name="chat_pages_count">
         <item quantity="other">%1$s · %2$d页</item>
@@ -306,10 +275,9 @@
     <string name="chat_cache_hit_badge"> · 缓存 %1$d%%</string>
     <string name="chat_model_meta_pricing">上下文 %1$s · 输入 $%2$s / 输出 $%3$s</string>
     <string name="chat_selected_cd">已选</string>
-    <string name="chat_new_session_switch_key">新建会话以切换密钥</string>
-    <string name="chat_mention_header">用 @ 选择本次要用的工具</string>
+    <string name="chat_mention_header">选择工具</string>
     <string name="chat_enable_now">去开启</string>
-    <string name="chat_quick_prompt_1">@生成式UI 展示最近7天平均气温变化</string>
+    <string name="chat_quick_prompt_1">@生成式UI 展示最近 7 天的平均气温变化</string>
     <string name="chat_quick_prompt_2">@生成式UI 演示匀加速运动的小车</string>
     <string name="chat_quick_prompt_3">@联网搜索 今日科技热点</string>
     <string name="chat_quick_prompt_4">@PhoneUse 打开系统设置</string>
@@ -330,17 +298,11 @@
     <string name="mention_device_title">使用手机功能</string>
     <string name="mention_device_sub">打开应用或系统设置，查看设备状态，或控制手电筒。</string>
     <string name="session_mgr_title">会话管理 (%1$d)</string>
-    <string name="session_collapse">收起</string>
-    <string name="session_add_key_first">先添加 API Key</string>
-    <string name="session_group_hint">分组（选填，如 工作/开发）</string>
-    <string name="session_create">创建</string>
-    <string name="session_search_hint">搜索会话标题、分组或标签</string>
     <string name="session_filter_all">全部</string>
     <string name="session_filter_pinned">置顶</string>
     <string name="session_filter_sub">子会话</string>
     <string name="session_empty_filtered">没有符合筛选条件的会话。</string>
     <string name="session_readonly_badge">只读</string>
-    <string name="session_default_card">默认</string>
     <string name="session_edit_meta_title">编辑会话分组与标签</string>
     <string name="session_field_title">标题</string>
     <string name="session_field_group">分组名</string>
@@ -351,14 +313,9 @@
     <string name="session_group_life">生活</string>
     <string name="session_field_tags">标签（逗号分隔）</string>
     <string name="session_tags_examples">Android, 新闻, 重要</string>
-    <string name="session_meta_cd">分组与标签</string>
     <string name="perm_sheet_title">对话权限与指令</string>
     <string name="perm_current_session">当前会话权限</string>
     <string name="perm_default_new_chat">新对话默认权限</string>
-    <string name="perm_default_updated_toast">默认权限：%1$s</string>
-    <string name="perm_granular_header">工具权限 · %1$d 个 MCP 工具</string>
-    <string name="perm_tool_search_hint">搜索工具，例如联网、相册或 Phone Use</string>
-    <string name="perm_tool_empty">未找到匹配工具</string>
     <string name="perm_mounted_agents">本会话使用的指令</string>
     <string name="perm_primary_suffix">%1$s (主)</string>
     <string name="perm_system_section">手机系统权限</string>
@@ -386,17 +343,15 @@
     <string name="perm_battery_off">在 Android 电池设置中允许后台运行。</string>
     <string name="stream_awaiting_approval">等待你在当前会话中审批。</string>
     <string name="approval_background_review">查看待审批操作</string>
-    <string name="approval_background_unavailable">后台无法显示审批，Moonswell 已中断本次任务。回到此会话后可重试。</string>
+    <string name="approval_background_unavailable">后台无法显示审批，任务已暂停。继续前请核对当前界面。</string>
     <string name="stream_thinking">思考中…</string>
     <string name="stream_generating">输出中…</string>
-    <string name="tool_request_exec">确认使用 %1$s</string>
-    <string name="tool_approve_once">仅本次</string>
-    <string name="tool_approve_session">本会话允许</string>
+    <string name="tool_approve_once">本次允许</string>
+    <string name="tool_approve_session">本对话允许</string>
     <string name="tool_deny">拒绝</string>
-    <string name="thinking_process_chars">思考过程 (%1$d 字)</string>
-    <string name="tool_status_running">运行中</string>
-    <string name="tool_status_pending">待确认</string>
-    <string name="tool_status_denied">已拒绝</string>
+    <plurals name="thinking_process_chars">
+        <item quantity="other">思考过程 (%1$d 字)</item>
+    </plurals>
     <string name="plugins_import_md">导入 Markdown</string>
     <string name="plugins_fetch_url">从链接导入</string>
     <string name="plugins_new">新建</string>
@@ -407,7 +362,9 @@
     <string name="plugins_sync_remote_done">已同步 %1$d/%2$d 个远端 MCP</string>
     <string name="plugins_conn_failed">连接失败</string>
     <string name="plugins_sync_failed">同步失败</string>
-    <string name="plugins_tools_discovered">发现 %1$d 个工具</string>
+    <plurals name="plugins_tools_discovered">
+        <item quantity="other">发现 %1$d 个工具</item>
+    </plurals>
     <string name="plugins_github_archives_title">GitHub 本地归档 (%1$d)</string>
     <string name="plugins_bridge_copied">已复制桥接命令</string>
     <string name="plugins_launch_failed">启动失败</string>
@@ -483,7 +440,6 @@
     <string name="visual_font_scale">字号</string>
     <string name="visual_wallpaper_title">背景图</string>
     <string name="visual_wallpaper_preview_cd">背景预览</string>
-    <string name="visual_wallpaper_synced_toast">已同步壁纸主色</string>
     <string name="visual_extract_color">提取主题色</string>
     <string name="visual_blur">模糊</string>
     <string name="visual_scrim">遮罩强度</string>
@@ -491,33 +447,21 @@
     <string name="visual_wallpaper_pick">选择背景图</string>
     <string name="visual_clear">清除</string>
     <string name="visual_app_icon_title">桌面图标</string>
-    <string name="visual_icon_switched_toast">已切换：%1$s</string>
     <string name="visual_switch_failed">切换失败</string>
     <string name="visual_pin_custom_icon">用自定义图片添加桌面快捷方式</string>
     <string name="visual_launcher_no_pin">当前桌面无法添加自定义快捷方式</string>
-    <string name="visual_shortcut_requested">已请求添加桌面快捷方式</string>
-    <string name="visual_create_failed">创建失败</string>
-    <string name="visual_wallpaper_updated">背景图已更新</string>
-    <string name="visual_set_failed">设置失败</string>
-    <string name="visual_cursor_applied_toast">已应用 %1$s 光标：%2$s</string>
-    <string name="visual_cursor_import_failed">导入光标图标失败</string>
     <string name="theme_oklch_title">OKLCH 调色</string>
-    <string name="theme_oklch_enable">开启</string>
     <string name="theme_hue">色相</string>
     <string name="theme_chroma">彩度</string>
-    <string name="layout_live_preview">实时预览</string>
     <string name="layout_drag_reorder">拖动可调整顺序</string>
     <string name="layout_icons_only">仅图标</string>
     <string name="layout_drag_cd">拖拽排序</string>
-    <string name="layout_workspace_modules">对话首页</string>
     <string name="layout_telemetry_hud">顶部用量摘要</string>
     <string name="layout_quick_prompts">新对话的示例提示</string>
     <string name="layout_new_session_widget">新对话的用量组件</string>
-    <string name="layout_default_perm_template">新对话的默认工具权限</string>
-    <string name="stats_default_widget_title">新对话的用量组件</string>
+    <string name="layout_default_perm_template">新对话的默认审批模式</string>
     <string name="stats_model_ranking">各模型用量</string>
     <string name="stats_heatmap_title">活跃热力图</string>
-    <string name="stats_heatmap_weeks">近 %1$d 周</string>
     <string name="stats_weekday_mon">一</string>
     <string name="stats_weekday_wed">三</string>
     <string name="stats_weekday_fri">五</string>
@@ -525,23 +469,23 @@
     <string name="stats_less">少</string>
     <string name="stats_more">多</string>
     <string name="stats_today_title">今日用量</string>
-    <string name="stats_today_turns">%1$d 次请求</string>
+    <string name="stats_today_turns">%1$d 轮对话</string>
     <string name="stats_trend_7d">近 7 日趋势</string>
-    <string name="stats_tap_bar_hint">点按柱条查看明细</string>
-    <string name="stats_tap_node_hint">点按数据点查看明细</string>
-    <string name="stats_no_records">暂无记录</string>
     <string name="stats_peak">峰值 %1$s</string>
     <string name="stats_no_distribution">暂无分布数据</string>
-    <string name="stats_total_cost">估算总费用</string>
     <string name="stats_total_tokens">总 Tokens</string>
     <string name="keys_pricing_banner">模型价格 · %1$d 个模型</string>
     <string name="keys_pricing_builtin">内置参考价格</string>
     <string name="keys_pricing_synced_at">models.dev · 更新于 %1$s</string>
     <string name="keys_view">查看</string>
-    <string name="keys_pricing_synced_toast">已同步 %1$d 个模型定价</string>
+    <plurals name="keys_pricing_synced_toast">
+        <item quantity="other">已同步 %1$d 个模型定价</item>
+    </plurals>
     <string name="keys_sync_pricing_cd">同步定价</string>
     <string name="keys_empty_title">添加 API Key 以连接模型</string>
-    <string name="keys_models_synced_toast">已同步 %1$d 个模型</string>
+    <plurals name="keys_models_synced_toast">
+        <item quantity="other">已同步 %1$d 个模型</item>
+    </plurals>
     <string name="keys_spend_reset_toast">已重置这张密钥卡的费用统计</string>
     <string name="keys_saved_encrypted_toast">密钥已保存</string>
     <string name="keys_pricing_sheet_title">模型定价（每百万 tokens，美元）</string>
@@ -557,9 +501,6 @@
     <string name="keys_field_default_model">默认模型</string>
     <string name="keys_field_budget_hint">预算上限 (USD，可选)</string>
     <string name="keys_field_block_exceed">达到预算上限时暂停请求</string>
-    <string name="acp_open_remote">打开远程页面</string>
-    <string name="acp_saved_toast">已保存</string>
-    <string name="acp_save_config">保存配置</string>
     <string name="md_media_video_id">视频 #%1$d</string>
     <string name="md_media_photo_id">照片 #%1$d</string>
     <string name="md_media_open_failed">无法在系统相册中打开该媒体</string>
@@ -604,7 +545,7 @@
     <string name="tool_desc_phone_type_text">在当前选中的输入框中输入文字。</string>
     <string name="tool_desc_phone_global_action">返回、回到桌面，或打开最近使用的应用、通知和快捷设置。</string>
     <string name="tool_desc_phone_wait">等界面加载后，重新读取屏幕。</string>
-    <string name="tool_desc_phone_request_user_handoff">暂停 Phone Use，让你完成登录、验证或付款等步骤。完成后点「继续」。</string>
+    <string name="tool_desc_phone_request_user_handoff">暂停 Phone Use，由你完成操作，再通过胶囊交还控制。</string>
     <string name="tool_desc_device_flashlight">开启或关闭手机闪光灯手电筒</string>
     <string name="tool_desc_device_connectivity_panel">打开 Android 的网络、音量、蓝牙等快捷设置。</string>
     <string name="tool_desc_device_status">查看电量、网络、音量和相关权限。</string>
@@ -637,17 +578,12 @@
     <string name="mention_doc_extra_sub">在本次请求中使用这份指令。</string>
     <string name="mention_skill_fallback_sub">用这项技能处理本次请求。</string>
     <string name="overlay_phone_use_running">Phone Use 运行中</string>
-    <string name="overlay_stop_btn">停止</string>
     <string name="overlay_resuming">正在恢复执行…</string>
     <string name="overlay_tapping_label">点击「%1$s」</string>
     <string name="overlay_tapping_coords">点击 (%1$d, %2$d)</string>
     <string name="overlay_swiping">滑动屏幕…</string>
-    <string name="overlay_tap_badge">点击 · %1$s</string>
     <string name="overlay_handoff_title">请手动操作 · %1$s</string>
-    <string name="overlay_handoff_paused">已暂停 · 可拖动</string>
-    <string name="overlay_handoff_default_instr">请完成当前步骤，然后点「继续」。</string>
-    <string name="overlay_handoff_resume">继续</string>
-    <string name="overlay_handoff_abort">停止并返回</string>
+    <string name="overlay_handoff_default_instr">请完成操作，再交还控制。</string>
     <string name="notif_ch_general_name">Moonswell 消息提醒</string>
     <string name="notif_ch_general_desc">回复完成提醒和测试通知</string>
     <string name="notif_ch_approval_name">Moonswell 权限审批</string>
@@ -657,9 +593,6 @@
     <string name="notif_perm_missing_err">请先在会话权限菜单中开启通知权限</string>
     <string name="notif_bg_running_title">Moonswell 后台运行中</string>
     <string name="notif_bg_processing_default">正在处理对话…</string>
-    <string name="notif_approval_title">确认使用 %1$s</string>
-    <string name="notif_approval_body_args">请求执行工具：%1$s\n参数：%2$s</string>
-    <string name="notif_approval_body_noargs">当前任务想使用 %1$s。</string>
     <string name="vault_crypto_failed">密钥未保存。请解锁手机后重试。</string>
     <string name="vault_save_failed">更改未保存，请检查可用存储空间后重试。</string>
     <string name="vault_recovery_failed">无法打开本地数据和备份。原文件仍保存在手机上。</string>
@@ -670,10 +603,8 @@
     <string name="release_recipient_title">允许发送给此服务？</string>
     <string name="release_recipient_body">%1$s 会收到此会话的内容和选中的附件。该服务负责费用和数据处理。你可以在「设置 → 隐私与数据」撤回授权。</string>
     <string name="release_phone_title">允许 Phone Use？</string>
-    <string name="release_phone_body">Moonswell 可读取其他应用的屏幕、截图、点击或输入，屏幕数据可能发给 %1$s。在全自动会话中，常规 Phone Use 操作自动运行。点「停止」可接手。</string>
-    <string name="release_tool_destination">工具结果会发给 %1$s。你可以在「设置 → 隐私与数据」撤回授权。</string>
+    <string name="release_phone_body">Moonswell 可在其他应用中读屏、截图、点击、滑动和输入。屏幕数据可能发给 %1$s。选择「完全访问」后，已启用工具无需在 Moonswell 中逐项批准。点「停止」可接手。</string>
     <string name="release_no_endpoint">你发送前选定的模型服务</string>
-    <string name="settings_privacy_summary">查看数据去向，管理授权和系统权限</string>
     <string name="release_privacy_title">隐私与数据</string>
     <string name="release_privacy_body">会话、导入的文件和记忆存放在手机上。Android Keystore 保护密钥。发送消息时，内容会发给你选择的服务。\n\n删除单个会话后，附件和上一份本地快照可能仍会保留。在「系统应用设置」中可以清除 Moonswell 的本机数据，也可以调整 Android 权限。</string>
     <string name="release_revoke">停止任务并撤回授权</string>
@@ -692,26 +623,22 @@
     <string name="release_reason_login">账号登录</string>
     <string name="release_reason_confirm">人工确认</string>
     <string name="release_reason_protected">受保护界面</string>
-    <string name="release_manual">请完成此步骤，然后点「继续」。</string>
     <string name="release_sync_recipient">同步模型列表需要把这张卡片的 API Key 发给 %1$s。继续吗？</string>
     <string name="release_return_target">Phone Use 已停止。请打开刚才授权的应用，再试一次。</string>
 
     <!-- Settings labels and live task messages -->
-    <string name="acp_remote_url">远程页面地址</string>
-    <string name="acp_gateway_url">ACP 网关地址</string>
-    <string name="acp_preview_badge">预览</string>
     <string name="keys_base_url">服务地址</string>
     <string name="mcp_endpoint_url">MCP 服务地址</string>
     <string name="theme_amoled_black">纯黑背景（AMOLED）</string>
     <string name="theme_aurora">氛围背景</string>
     <string name="theme_haptics">触感反馈</string>
-    <string name="phone_status_read">正在读取界面…</string>
-    <string name="phone_status_capture">正在截图…</string>
-    <string name="phone_status_tap">正在点击屏幕…</string>
-    <string name="phone_status_find">正在查找「%1$s」…</string>
-    <string name="phone_status_type">正在输入文字…</string>
-    <string name="phone_status_system_action">正在操作系统界面…</string>
-    <string name="phone_status_wait">正在等待界面加载…</string>
+    <string name="phone_status_read">读取界面</string>
+    <string name="phone_status_capture">正在截图</string>
+    <string name="phone_status_tap">点击屏幕</string>
+    <string name="phone_status_find">查找「%1$s」</string>
+    <string name="phone_status_type">正在输入</string>
+    <string name="phone_status_system_action">系统操作</string>
+    <string name="phone_status_wait">等待加载</string>
     <string name="phone_status_screen_off">屏幕已关闭，Phone Use 已停止。</string>
     <string name="phone_status_interrupted">系统已中断 Phone Use。</string>
     <string name="phone_handoff_stopped">Phone Use 已停止，已返回 Moonswell。</string>
@@ -725,7 +652,7 @@
     <string name="visual_cursor_format_error">请选择 .ico、.cur 或 .png 光标文件。</string>
     <string name="visual_cursor_decode_error">无法读取这个光标。请选择含 PNG 或 24/32 位位图的文件。</string>
     <string name="settings_overview_summary">密钥卡 %1$d · 已启用技能 %2$d · %3$s</string>
-    <string name="settings_usage_summary">请求记录 · %1$d</string>
+    <string name="settings_usage_summary">用量记录 · %1$d</string>
     <string name="settings_keys_summary">密钥卡 · %1$d</string>
     <string name="settings_plugins_summary">技能 %1$d · MCP 服务 %2$d</string>
 </resources>

@@ -3,9 +3,13 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only for a user-requested, verified APK from the official distribution. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16+, while the user is supervising an active Phone Use session. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
@@ -59,6 +63,16 @@
             <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />
         </provider>
 
+        <provider
+            android:name=".update.UpdateFileProvider"
+            android:authorities="${applicationId}.androidupdates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/android_update_paths" />
+        </provider>
+
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|locale|layoutDirection"
@@ -86,7 +100,7 @@
                 android:resource="@xml/moonswell_accessibility_config" />
         </service>
 
-        <!-- Notification-shade interactive Approve / Session Allow / Deny / Stop receiver -->
+        <!-- Background stop only. Approval notifications open the original conversation. -->
         <receiver
             android:name=".system.ToolApprovalActionReceiver"
             android:exported="false" />

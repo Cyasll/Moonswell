@@ -1,6 +1,8 @@
 package com.moonswell.app.harness
 
 import com.moonswell.app.data.AgentDocFile
+import com.moonswell.app.data.ChatMessage
+import com.moonswell.app.data.SessionDraft
 import com.moonswell.app.data.SkillEntry
 
 enum class MentionKind {
@@ -26,6 +28,68 @@ data class MentionOption(
  * Sub-Sessions, Memory, Agents.md, Device Controls, Skills, or specific Agents.md docs via `@`.
  */
 object MentionDirectiveParser {
+
+    // Tags are also persisted in message text. Accept all historical spellings after a
+    // language switch, while resolving the current capability strictly by id.
+    private val localizedTags = mapOf(
+        "gen_ui" to listOf("GenUI", "図表", "차트"),
+        "web_search" to listOf("Web", "検索", "웹검색"),
+        "gallery" to listOf("Gallery", "写真", "사진"),
+        "subsession" to listOf("Subagent", "サブタスク", "하위작업"),
+        "memory" to listOf("Memory", "メモリ", "메모리"),
+        "agents_md" to listOf("Docs", "ガイド", "지침"),
+        "device" to listOf("Device", "端末", "기기"),
+    )
+    private val inlinePattern = Regex("""(?:^|(?<=\s))@([\p{L}\p{N}\p{M}_:\-.]+)""")
+
+    internal fun localized(options: List<MentionOption>, language: String): List<MentionOption> {
+        val index = when (language) { "ja" -> 1; "ko" -> 2; else -> 0 }
+        return options.map { option ->
+            val variants = localizedTags[option.id] ?: return@map option
+            val aliases = (option.aliases + option.tag.removePrefix("@") + variants).map { it.lowercase() }.distinct()
+            option.copy(tag = if (language == "zh") option.tag else "@" + variants[index], aliases = aliases)
+        }
+    }
+
+    internal fun inlineOptions(options: List<MentionOption>, text: String): List<MentionOption> =
+        inlinePattern.findAll(text).mapNotNull { match ->
+            val token = match.groupValues[1].lowercase()
+            options.firstOrNull { option ->
+                option.tag.removePrefix("@").equals(token, true) ||
+                    option.aliases.any { it.equals(token, true) } ||
+                    localizedTags[option.id].orEmpty().any { it.equals(token, true) }
+            }
+        }.distinctBy { it.id }.toList()
+
+    internal data class SubmittedText(val content: String, val chipIds: List<String>, val prefix: String)
+
+    /** Give every capability a single editable representation, even after a locale change. */
+    internal fun submittedText(text: String, resolved: List<MentionOption>): SubmittedText {
+        val body = text.trim()
+        val typed = inlineOptions(resolved, body).mapTo(mutableSetOf()) { it.id }
+        val chips = resolved.distinctBy { it.id }.filterNot { it.id in typed }
+        val prefix = chips.joinToString(" ") { it.tag }
+        return SubmittedText(listOf(prefix, body).filter { it.isNotBlank() }.joinToString(" "),
+            chips.map { it.id }, prefix)
+    }
+
+    internal fun draftFor(message: ChatMessage, available: List<MentionOption>? = null): SessionDraft {
+        val prefix = message.mentionPrefix
+        val body = message.content
+        val ids = message.mentionIds
+        if (ids.isEmpty()) return SessionDraft(body, emptyList(), message.attachments)
+        if (prefix.isNotEmpty()) {
+            // Retain the visible text if a capability was disabled or the metadata is incomplete.
+            val enabled = available == null || ids.all { id -> available.any { it.id == id } }
+            val valid = body == prefix || body.startsWith("$prefix ")
+            return if (enabled && valid) SessionDraft(body.removePrefix(prefix).removePrefix(" "), ids, message.attachments)
+                else SessionDraft(body, emptyList(), message.attachments)
+        }
+        // Previous drafts may have recorded both the displayed tag and its id.
+        val typed = inlineOptions(available.orEmpty() + BUILTIN_CAPABILITIES, body).mapTo(mutableSetOf()) { it.id }
+        val absent = ids.filterNot { it in typed || body.contains("@$it", ignoreCase = true) }
+        return SessionDraft(body, absent, message.attachments)
+    }
 
     val BUILTIN_CAPABILITIES: List<MentionOption> = listOf(
         MentionOption(
@@ -94,6 +158,33 @@ object MentionDirectiveParser {
             directiveText = "用户显式指定【@设备控制】：直接调用 `device_flashlight` / `device_launch_app` / `device_list_apps` / `device_status` / `device_connectivity_panel` 执行对应硬件或系统控制。",
         ),
     )
+
+    fun availableCatalog(
+        skills: List<SkillEntry>, docs: List<AgentDocFile>, tools: Set<String>, remote: Boolean,
+    ): List<MentionOption> = buildCatalog(skills, docs).mapNotNull { option ->
+        val required = when (option.id) {
+            "gen_ui" -> "ui_generative_render"
+            "web_search" -> "web_search"
+            "phone_use" -> tools.firstOrNull { it.startsWith("phone_") }
+            "gallery" -> "gallery_search_media"
+            "subsession" -> "subsession_spawn".takeUnless { remote }
+            "memory" -> "memory_read"
+            "agents_md" -> "agents_md_read"
+            "device" -> tools.firstOrNull { it.startsWith("device_") }
+            else -> if (option.id.startsWith("doc:")) "agents_md_read" else "skill_read".takeIf { "skill_list" in tools }
+        }
+        if (required == null || required !in tools) return@mapNotNull null
+        val guidance = when (option.id) {
+            "web_search" -> "Use web_search for current facts. Include supporting links."
+            "phone_use" -> "Use PhoneUse for this task. " + toolInstructions(tools)
+            "gallery" -> "Find matching media with gallery_search_media. Only link media returned by the user's gallery."
+            "memory" -> "Consult memory_read. Respect the user's intent and available permissions for changes."
+            "agents_md" -> "Consult agents_md_read. Only update instructions when requested and permitted."
+            "device" -> "Use the available device controls for the requested operation."
+            else -> option.directiveText
+        }
+        option.copy(directiveText = guidance)
+    }
 
     fun buildCatalog(
         enabledSkills: List<SkillEntry>,
@@ -174,29 +265,21 @@ object MentionDirectiveParser {
         rawUserText: String,
         enabledSkills: List<SkillEntry>,
         agentDocs: List<AgentDocFile>,
+        available: List<MentionOption> = buildCatalog(enabledSkills, agentDocs),
     ): Pair<List<MentionOption>, String> {
-        val catalog = buildCatalog(enabledSkills, agentDocs)
+        val catalog = available
         val matched = linkedMapOf<String, MentionOption>()
-        selectedOptions.forEach { matched[it.id] = it }
-
-        // Also parse inline typed `@token` mentions directly inside rawUserText
-        val tokenRegex = Regex("""(?:^|(?<=\s))@([A-Za-z0-9_:\-.\u4E00-\u9FFF]+)""")
-        tokenRegex.findAll(rawUserText).forEach { m ->
-            val token = m.groupValues[1].lowercase()
-            val hit = catalog.firstOrNull { opt ->
-                opt.tag.removePrefix("@").equals(token, ignoreCase = true) ||
-                    opt.aliases.any { it.equals(token, ignoreCase = true) }
-            }
-            if (hit != null) {
-                matched[hit.id] = hit
-            }
+        selectedOptions.forEach { selected ->
+            catalog.firstOrNull { it.id == selected.id }?.let { matched[it.id] = it }
         }
+
+        inlineOptions(catalog, rawUserText).forEach { matched[it.id] = it }
 
         val list = matched.values.toList()
         if (list.isEmpty()) return emptyList<MentionOption>() to ""
 
         val block = buildString {
-            appendLine("\n## Explicit User @ Task Directives (HIGHEST PRIORITY FOR THIS TURN)")
+            appendLine("\n## Explicit user requests for this turn (within currently allowed capabilities)")
             list.forEach { opt ->
                 appendLine("- ${opt.directiveText}")
             }

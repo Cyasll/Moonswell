@@ -14,6 +14,22 @@ class UsageAnalyticsTest {
     private val nowMs = 1_764_150_000_000L // Fixed reference timestamp
     private val dayMs = 86_400_000L
 
+    @Test fun bucketsKeepUnknownPriceAndIncludeCacheWritesInInput() {
+        val item = sampleRecords().first().copy(cacheReadTokens = 12, inputTokens = 24, cacheWriteTokens = 12,
+            priceState = com.moonswell.app.data.PriceState.PENDING, costUsd = 0.0)
+        val all = listOf(item)
+        val points = UsageAnalytics.aggregateSeries(all, StatsTimeRange.DAY_14, nowMs)
+        val hit = points.single { it.tokens > 0 }
+        assertEquals(1, hit.coverage.pending)
+        assertEquals(.25f, hit.cacheHitRate, .001f)
+        assertEquals(.25f, UsageAnalytics.summarizeToday(all, nowMs).cacheHitRate, .001f)
+        val slice = UsageAnalytics.aggregateByProvider(all, StatsMetric.CACHE).single()
+        assertEquals(12L, slice.cacheReadTokens)
+        val day = UsageAnalytics.buildGithubHeatmap(all, nowMs = nowMs).flatten().single { it.tokens > 0 }
+        assertEquals(hit.coverage, day.coverage)
+        assertEquals(day.coverage, slice.coverage)
+    }
+
     private fun sampleRecords(): List<UsageRecord> = listOf(
         UsageRecord(
             id = "u1",

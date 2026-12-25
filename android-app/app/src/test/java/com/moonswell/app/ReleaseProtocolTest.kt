@@ -3,6 +3,7 @@ package com.moonswell.app
 import com.moonswell.app.data.*
 import com.moonswell.app.harness.*
 import com.moonswell.app.system.AttachmentStorage
+import com.moonswell.app.system.AttachmentImportFailure
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.serialization.json.*
@@ -41,9 +42,10 @@ class ReleaseProtocolTest {
         AttachmentStorage.copyPdf(ByteArray(8192).inputStream(), output, 8192)
         assertEquals(8192, output.size())
         output.reset()
-        assertThrows(IllegalStateException::class.java) {
+        val failure = assertThrows(AttachmentImportFailure::class.java) {
             AttachmentStorage.copyPdf(ByteArray(8193).inputStream(), output, 8192)
         }
+        assertEquals(R.string.file_pdf_limit, failure.messageId)
         assertEquals(8192, output.size())
         assertThrows(CancellationException::class.java) {
             AttachmentStorage.copyPdf(ByteArray(2).inputStream(), output, 2) { throw CancellationException() }

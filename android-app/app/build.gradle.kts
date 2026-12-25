@@ -29,8 +29,8 @@ android {
         applicationId = "com.moonswell.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.0.1-brand"
+        versionCode = 21
+        versionName = "1.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -38,8 +38,20 @@ android {
         }
     }
 
+    // An in-app language switch always needs all four locales, including when installed from a bundle.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     buildTypes {
+        debug {
+            buildConfigField("boolean", "COMPUTER_PREVIEW", "true")
+        }
         release {
+            // Mac pairing remains a developer preview until the native adapter passes its gates.
+            buildConfigField("boolean", "COMPUTER_PREVIEW", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.findByName("distribution")
@@ -58,6 +70,9 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // Optional device QA fixtures are generated under build/ and never added to an app APK.
+    sourceSets.getByName("androidTest").assets.srcDir(layout.buildDirectory.dir("generated/updateTestAssets"))
 
     buildFeatures {
         compose = true
@@ -82,6 +97,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.3")
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.window:window:1.5.0")
 
     // Jetpack Compose + Latest Material 3 (1.4.0 via BOM)
     implementation("androidx.compose.ui:ui")
@@ -102,10 +118,13 @@ dependencies {
 
     // Bridge WebSocket & JSON-RPC 2.0
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
 
     // Tooling & Tests
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

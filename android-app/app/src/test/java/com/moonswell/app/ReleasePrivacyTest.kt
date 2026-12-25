@@ -1,5 +1,11 @@
 package com.moonswell.app
 
+import com.moonswell.app.data.ChatSession
+import com.moonswell.app.data.VaultSnapshot
+import com.moonswell.app.data.McpServerConfig
+import com.moonswell.app.harness.SessionGrants
+import com.moonswell.app.harness.ToolAccess
+import com.moonswell.app.harness.WireToolCall
 import com.moonswell.app.data.ApiKeyCard
 import com.moonswell.app.data.PermissionTemplate
 import com.moonswell.app.data.ProviderType
@@ -89,12 +95,21 @@ class ReleasePrivacyTest {
     }
 
     @Test fun grantIsBoundToToolConversationAndBothRecipients() {
-        ReleasePrivacy.allowTool("test-chat", "https://model.example/v1", "mcp__tool", "https://tool.example/v1")
-        assertTrue(ReleasePrivacy.hasToolGrant("test-chat", "https://model.example/v1", "mcp__tool", "https://tool.example/v1"))
-        assertFalse(ReleasePrivacy.hasToolGrant("other-chat", "https://model.example/v1", "mcp__tool", "https://tool.example/v1"))
-        assertFalse(ReleasePrivacy.hasToolGrant("test-chat", "https://else.example/v1", "mcp__tool", "https://tool.example/v1"))
-        assertFalse(ReleasePrivacy.hasToolGrant("test-chat", "https://model.example/v1", "mcp__tool", "https://else.example/v1"))
-        assertFalse(ReleasePrivacy.hasToolGrant("test-chat", "https://model.example/v1", "phone_screenshot", "https://tool.example/v1"))
+        fun request(session: String = "test-chat", model: String = "https://model.example/v1",
+                    tool: String = "mcp__demo__tool", target: String = "https://tool.example/v1") =
+            ToolAccess.request(ChatSession(id = session),
+                VaultSnapshot(mcpServers = listOf(McpServerConfig("demo", "test", target))),
+                WireToolCall("call", tool, "{}"), "card", model, null, false).scope
+        SessionGrants.grant(request())
+        try {
+            assertTrue(SessionGrants.allows(request()))
+            assertFalse(SessionGrants.allows(request(session = "other-chat")))
+            assertFalse(SessionGrants.allows(request(model = "https://else.example/v1")))
+            assertFalse(SessionGrants.allows(request(target = "https://else.example/v1")))
+            assertFalse(SessionGrants.allows(request(tool = "phone_screenshot")))
+        } finally {
+            SessionGrants.clear("test-chat")
+        }
     }
 
     @Test fun termuxOnlyLaunchesValidatedPackageArgumentsEvenForOldArchives() {

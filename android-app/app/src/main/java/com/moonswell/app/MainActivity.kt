@@ -11,6 +11,8 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.moonswell.app.data.MotionStyle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -41,8 +43,13 @@ class MainActivity : ComponentActivity() {
         val appCtx = applicationContext
         repository = AppSettingsRepository(appCtx)
         vault = VaultRepository.get(appCtx)
-        pricingRepo = ModelPricingRepository(appCtx)
+        pricingRepo = ModelPricingRepository.get(appCtx)
+        com.moonswell.app.data.UsageLedger.get(appCtx).start()
         AppNotificationManager.ensureChannels(appCtx)
+        if (BuildConfig.COMPUTER_PREVIEW) lifecycleScope.launch {
+            val computers = com.moonswell.app.computer.ComputerDirectory.get(appCtx)
+            repeatOnLifecycle(Lifecycle.State.STARTED) { computers.whileVisible() }
+        }
         applyEdgeToEdge(isDarkTheme = true)
         handleApprovalReview(intent)
         lifecycleScope.launch {

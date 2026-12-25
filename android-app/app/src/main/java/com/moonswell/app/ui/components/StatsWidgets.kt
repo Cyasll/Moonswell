@@ -9,13 +9,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import com.moonswell.app.data.UsageCoverage
+import com.moonswell.app.ui.i18n.localizedLabel
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -50,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moonswell.app.R
 import com.moonswell.app.data.HeatmapCell
-import com.moonswell.app.data.MotionStyle
 import com.moonswell.app.data.ProviderBreakdownSlice
 import com.moonswell.app.data.ProviderType
 import com.moonswell.app.data.StatsBucket
@@ -58,19 +68,104 @@ import com.moonswell.app.data.StatsMetric
 import com.moonswell.app.data.TodayUsageSummary
 import com.moonswell.app.harness.TokenEstimator
 import com.moonswell.app.ui.i18n.tr
-import com.moonswell.app.ui.theme.LocalMoonswellMotion
+import com.moonswell.app.ui.theme.MotionTiming
 import com.moonswell.app.ui.theme.ProviderThemes
 import kotlin.math.roundToInt
 
 fun formatMetricValue(value: Double, metric: StatsMetric): String = when (metric) {
-    StatsMetric.TOKENS -> TokenEstimator.formatCompactCount(value.roundToInt())
-    StatsMetric.COST -> "$${String.format("%.4f", value)}"
+    StatsMetric.TOKENS -> TokenEstimator.formatCompactCount(value.toLong())
+    StatsMetric.REQUESTS -> java.text.NumberFormat.getIntegerInstance().format(value.toLong())
+    StatsMetric.COST -> "$${String.format(java.util.Locale.US, "%.4f", value)}"
     StatsMetric.CACHE -> "${value.roundToInt()}%"
+}
+
+@Composable
+internal fun UsageCoverage.priceLabel(cost: Double): String = when {
+    count > 0 && subscriptions == count -> tr(R.string.usage_sub)
+    count > 0 && free == count -> tr(R.string.usage_free)
+    cost == 0.0 && pending > 0 -> tr(R.string.usage_pending)
+    cost == 0.0 && unpriced > 0 -> tr(R.string.usage_price_unknown)
+    else -> formatMetricValue(cost, StatsMetric.COST)
+}
+
+internal fun UsageCoverage.requestLabel(): String = if (legacy > 0 && requests == 0) "—"
+    else formatMetricValue(requests.toDouble(), StatsMetric.REQUESTS)
+
+@Composable
+internal fun UsageCoverage.costNote(amount: Double): String? = when {
+    pending > 0 && amount > 0 -> tr(R.string.usage_part_cost)
+    unpriced > 0 && amount > 0 -> tr(R.string.usage_part_unknown)
+    else -> null
+}
+
+internal fun UsageCoverage.tokenLabel(tokens: Long): String = when {
+    count > 0 && count == unmeasured -> "—"
+    else -> TokenEstimator.formatCompactCount(tokens)
+}
+
+@Composable
+private fun StatsBucket.labelFor(metric: StatsMetric) = when (metric) {
+    StatsMetric.REQUESTS -> coverage.requestLabel()
+    StatsMetric.COST -> listOfNotNull(coverage.priceLabel(costUsd), coverage.costNote(costUsd)).joinToString(" · ")
+    StatsMetric.TOKENS -> coverage.tokenLabel(tokens)
+    StatsMetric.CACHE -> if (totalInputTokens > 0L) formatMetricValue(valueFor(metric), metric) else "—"
+}
+
+@Composable
+private fun List<StatsBucket>.peakLabel(metric: StatsMetric): String {
+    val peak = maxOfOrNull { it.valueFor(metric) } ?: 0.0
+    val coverage = remember(this) { fold(UsageCoverage()) { result, bucket -> result + bucket.coverage } }
+    return when (metric) {
+        StatsMetric.REQUESTS -> if (coverage.legacy > 0 && coverage.requests == 0) "—" else formatMetricValue(peak, metric)
+        StatsMetric.COST -> coverage.priceLabel(peak)
+        StatsMetric.TOKENS -> coverage.tokenLabel(peak.toLong())
+        StatsMetric.CACHE -> if (any { it.totalInputTokens > 0 }) formatMetricValue(peak, metric) else "—"
+    }
+}
+
+/** A chart is one adjustable control for TalkBack and a physical keyboard. */
+private fun Modifier.chartInspection(
+    count: Int,
+    index: Int,
+    title: String,
+    value: String,
+    inspect: (Int) -> Unit,
+): Modifier {
+    if (count < 2) return semantics { contentDescription = title; stateDescription = value }.focusable()
+    val current = index.takeIf { it in 0 until count } ?: (count - 1)
+    fun move(next: Int): Boolean {
+        if (next !in 0 until count || next == index) return false
+        inspect(next)
+        return true
+    }
+    return semantics {
+        contentDescription = title
+        stateDescription = value
+        progressBarRangeInfo = ProgressBarRangeInfo(current.toFloat(), 0f..(count - 1).toFloat(), count - 2)
+        setProgress { it.isFinite() && move(it.roundToInt().coerceIn(0, count - 1)) }
+    }.onKeyEvent { event ->
+        event.type == KeyEventType.KeyDown && when (event.key) {
+            Key.DirectionLeft -> move(current - 1)
+            Key.DirectionRight -> move(current + 1)
+            Key.MoveHome -> move(0)
+            Key.MoveEnd -> move(count - 1)
+            else -> false
+        }
+    }.focusable()
+}
+
+@Composable
+private fun Modifier.seriesInspection(
+    buckets: List<StatsBucket>, index: Int, metric: StatsMetric, inspect: (Int) -> Unit,
+): Modifier {
+    val item = buckets.getOrNull(index) ?: buckets.lastOrNull() ?: return this
+    return chartInspection(buckets.size, index, metric.localizedLabel(),
+        "${item.label} · ${item.labelFor(metric)}", inspect)
 }
 
 fun providerChartColor(provider: ProviderType, fallback: Color): Color = when (provider) {
     ProviderType.OPENAI -> Color(0xFF10A37F)
-    ProviderType.GOOGLE -> Color(0xFF3186FF)
+    ProviderType.GOOGLE -> Color(0xFFF0A11E)
     ProviderType.ANTHROPIC -> ProviderThemes.ClaudeCoralDark
     ProviderType.DEEPSEEK -> ProviderThemes.DeepSeekBlue
     ProviderType.CUSTOM -> fallback
@@ -80,9 +175,9 @@ fun providerChartColor(provider: ProviderType, fallback: Color): Color = when (p
 fun GithubHeatmapCard(
     grid: List<List<HeatmapCell>>,
     isDarkTheme: Boolean,
+    modifier: Modifier = Modifier,
     compact: Boolean = false,
     surfaceAlpha: Float = 0.94f,
-    modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
@@ -112,6 +207,12 @@ fun GithubHeatmapCard(
         }
     }
 
+    val days = remember(grid) {
+        grid.flatten().filter { it.included }
+    }
+    fun HeatmapCell.tokensLabel() = coverage.tokenLabel(tokens)
+    val current = selectedCell ?: days.lastOrNull()
+    val detail = current?.let { "${it.dateLabel} · ${it.tokensLabel()} · ${it.coverage.priceLabel(it.costUsd)}" }
     val cellGap = 3.dp
     val cols = grid.size.coerceAtLeast(1)
 
@@ -126,33 +227,41 @@ fun GithubHeatmapCard(
             modifier = Modifier.padding(if (compact) 14.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = tr(R.string.stats_heatmap_title),
                     style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     color = scheme.onSurface,
                 )
-                val info = selectedCell?.let { cell ->
-                    "${cell.dateLabel} · ${TokenEstimator.formatCompactCount(cell.tokens.toInt())} · $${String.format("%.3f", cell.costUsd)}"
-                } ?: tr(R.string.stats_heatmap_weeks, grid.size)
+                val info = detail.takeIf { selectedCell != null } ?: when {
+                    days.isEmpty() -> ""
+                    days.size == 1 -> days.first().dateLabel
+                    else -> "${days.first().dateLabel} – ${days.last().dateLabel}"
+                }
                 Text(
                     text = info,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (selectedCell != null) scheme.primary else scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val labelColWidth = 18.dp
+            val inspection = Modifier.fillMaxWidth()
+                .chartInspection(days.size, days.indexOfFirst { it.dayStartMs == current?.dayStartMs }, tr(R.string.stats_heatmap_title), detail.orEmpty()) {
+                    selectedCell = days[it]
+                }
+            if (days.size in 1..42) {
+                CalendarHeatmap(days, levelColors, selectedCell, inspection) { selectedCell = it }
+            } else BoxWithConstraints(modifier = inspection) {
+                val factor = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val labelColWidth = 18.dp * factor
                 val gridAvailWidth = (maxWidth - labelColWidth - 6.dp).coerceAtLeast(160.dp)
                 val fittedCell = ((gridAvailWidth - cellGap * (cols - 1)) / cols)
-                    .coerceIn(13.dp, 17.dp)
+                    .coerceIn(13.dp * factor, 17.dp * factor)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -209,13 +318,13 @@ fun GithubHeatmapCard(
                                         modifier = Modifier
                                             .size(fittedCell)
                                             .clip(RoundedCornerShape(3.5.dp))
-                                            .background(levelColors[cell.level.coerceIn(0, 4)])
+                                            .background(if (cell.included) levelColors[cell.level.coerceIn(0, 4)] else Color.Transparent)
                                             .then(
                                                 if (isSel) Modifier.background(scheme.primary.copy(alpha = 0.28f))
                                                 else Modifier,
                                             )
-                                            .pointerInput(cell.dayStartMs) {
-                                                detectTapGestures { selectedCell = cell }
+                                            .pointerInput(cell) {
+                                                detectTapGestures { if (cell.included) selectedCell = cell }
                                             },
                                     )
                                 }
@@ -249,11 +358,55 @@ fun GithubHeatmapCard(
     }
 }
 
+/** For a short range the calendar runs left-to-right. A seven-day span fills a single row. */
+@Composable
+private fun CalendarHeatmap(
+    days: List<HeatmapCell>, palette: List<Color>, selected: HeatmapCell?, modifier: Modifier,
+    onSelect: (HeatmapCell) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val digits = remember(locale) { java.text.SimpleDateFormat("d", locale) }
+    val weekdays = remember(locale) { java.text.SimpleDateFormat("EEEEE", locale) }
+    val columns = minOf(7, days.size)
+    val factor = LocalDensity.current.fontScale.coerceIn(1f, 2f)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            days.take(columns).forEach { day ->
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(weekdays.format(java.util.Date(day.dayStartMs)), style = MaterialTheme.typography.labelSmall,
+                        color = c.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
+        days.chunked(columns).forEach { week ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                week.forEach { cell ->
+                    val color = palette[cell.level.coerceIn(0, 4)]
+                    val outline = if (selected == cell) Modifier.border(2.dp, c.onSurface, MaterialTheme.shapes.small)
+                        else Modifier
+                    Box(
+                        Modifier.weight(1f).height(36.dp * factor).then(outline)
+                            .background(color, MaterialTheme.shapes.small)
+                            .pointerInput(cell) { detectTapGestures { onSelect(cell) } },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(digits.format(java.util.Date(cell.dayStartMs)),
+                            color = if (color.luminance() > .18f) Color.Black else Color.White,
+                            style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                    }
+                }
+                repeat(columns - week.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
 @Composable
 fun TodaySummaryCard(
     summary: TodayUsageSummary,
-    surfaceAlpha: Float = 0.94f,
     modifier: Modifier = Modifier,
+    surfaceAlpha: Float = 0.94f,
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
@@ -267,35 +420,39 @@ fun TodaySummaryCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(tr(R.string.stats_today_title), style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                 Text(tr(R.string.stats_today_turns, summary.turns), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
             }
-            Row(
+            val tile = Modifier.widthIn(min = (99 * LocalDensity.current.fontScale).dp)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 MiniKpiTile(
                     label = tr(R.string.stats_metric_tokens),
-                    value = TokenEstimator.formatCompactCount(summary.tokens.toInt()),
+                    value = summary.coverage.tokenLabel(summary.tokens),
                     accent = scheme.primary,
-                    modifier = Modifier.weight(1f),
+                    modifier = tile.weight(1f),
                 )
                 MiniKpiTile(
                     label = tr(R.string.stats_metric_cost),
-                    value = "$${String.format("%.4f", summary.costUsd)}",
+                    value = listOfNotNull(summary.coverage.priceLabel(summary.costUsd),
+                        summary.coverage.costNote(summary.costUsd)).joinToString(" · "),
                     accent = scheme.secondary,
-                    modifier = Modifier.weight(1f),
+                    modifier = tile.weight(1f),
                 )
                 MiniKpiTile(
                     label = tr(R.string.stats_metric_cache),
-                    value = "${(summary.cacheHitRate * 100f).roundToInt()}%",
+                    value = if (summary.hasInput) "${(summary.cacheHitRate * 100f).roundToInt()}%" else "—",
                     accent = scheme.tertiary,
-                    modifier = Modifier.weight(1f),
+                    modifier = tile.weight(1f),
                 )
             }
         }
@@ -322,7 +479,7 @@ fun MiniKpiTile(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
-                modifier = Modifier.height(18.dp),
+                modifier = Modifier.heightIn(min = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -331,11 +488,10 @@ fun MiniKpiTile(
                     text = label,
                     style = MaterialTheme.typography.labelSmall.copy(platformStyle = noFontPad),
                     color = scheme.onSurfaceVariant,
-                    maxLines = 1,
                 )
             }
             Box(
-                modifier = Modifier.height(22.dp),
+                modifier = Modifier.heightIn(min = 22.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
@@ -345,8 +501,6 @@ fun MiniKpiTile(
                         platformStyle = noFontPad,
                     ),
                     color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -356,8 +510,8 @@ fun MiniKpiTile(
 @Composable
 fun MiniSevenDayTrendCard(
     buckets: List<StatsBucket>,
-    surfaceAlpha: Float = 0.94f,
     modifier: Modifier = Modifier,
+    surfaceAlpha: Float = 0.94f,
 ) {
     val scheme = MaterialTheme.colorScheme
     val last7 = remember(buckets) { buckets.takeLast(7) }
@@ -375,14 +529,15 @@ fun MiniSevenDayTrendCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(tr(R.string.stats_trend_7d), style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                 Text(
-                    text = "${TokenEstimator.formatCompactCount(totalTokens.toInt())} · $${String.format("%.3f", totalCost)}",
+                    text = "${TokenEstimator.formatCompactCount(totalTokens)} · $${String.format(java.util.Locale.US, "%.3f", totalCost)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.primary,
                 )
@@ -403,38 +558,34 @@ fun InteractiveBarChart(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val motion = LocalMoonswellMotion.current
     var selectedIdx by remember(buckets, metric) { mutableIntStateOf(-1) }
     val maxVal = remember(buckets, metric) {
         buckets.maxOfOrNull { it.valueFor(metric) }?.coerceAtLeast(1e-6) ?: 1.0
     }
-    val hasData = remember(buckets, metric) { buckets.any { it.valueFor(metric) > 0.0 } }
-
-    val animProgress = remember { Animatable(0f) }
-    LaunchedEffect(buckets, metric) {
-        if (motion.style == MotionStyle.REDUCED) {
-            animProgress.snapTo(1f)
-        } else {
-            animProgress.snapTo(0f)
-            animProgress.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
-        }
+    // Updating prices or receiving a new row must never collapse a visible chart to zero.
+    val animate = allowAmbientMotion()
+    val animProgress = remember(metric) { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(animate, metric) {
+        if (!animate) animProgress.snapTo(1f)
+        else if (animProgress.value < 1f) animProgress.animateTo(1f, tween(MotionTiming.EXPAND, easing = FastOutSlowInEasing))
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val inspected = buckets.getOrNull(selectedIdx)
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = inspected?.let { "${it.label} · ${formatMetricValue(it.valueFor(metric), metric)}" }
-                    ?: if (hasData) tr(R.string.stats_tap_bar_hint) else tr(R.string.stats_no_records),
+                text = inspected?.let { "${it.label} · ${it.labelFor(metric)}" }
+                    ?: buckets.lastOrNull()?.let { "${it.label} · ${it.labelFor(metric)}" } ?: "—",
                 style = MaterialTheme.typography.labelMedium,
                 color = if (inspected != null) scheme.primary else scheme.onSurfaceVariant,
             )
             Text(
-                text = tr(R.string.stats_peak, formatMetricValue(if (hasData) maxVal else 0.0, metric)),
+                text = tr(R.string.stats_peak, buckets.peakLabel(metric)),
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
             )
@@ -444,7 +595,8 @@ fun InteractiveBarChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(156.dp)
-                .pointerInput(buckets) {
+                .seriesInspection(buckets, selectedIdx, metric) { selectedIdx = it }
+                .pointerInput(buckets, metric) {
                     detectTapGestures { offset ->
                         if (buckets.isNotEmpty() && size.width > 0) {
                             val idx = ((offset.x / size.width) * buckets.size).toInt().coerceIn(0, buckets.lastIndex)
@@ -491,7 +643,7 @@ fun InteractiveBarChart(
                 if (buckets.size >= 3) {
                     Text(buckets[buckets.size / 2].label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 }
-                Text(buckets.last().label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                if (buckets.size > 1) Text(buckets.last().label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
             }
         }
     }
@@ -501,43 +653,41 @@ fun InteractiveBarChart(
 fun InteractiveAreaChart(
     buckets: List<StatsBucket>,
     metric: StatsMetric,
-    compact: Boolean = false,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val motion = LocalMoonswellMotion.current
     var selectedIdx by remember(buckets, metric) { mutableIntStateOf(-1) }
     val maxVal = remember(buckets, metric) {
         buckets.maxOfOrNull { it.valueFor(metric) }?.coerceAtLeast(1e-6) ?: 1.0
     }
     val hasData = remember(buckets, metric) { buckets.any { it.valueFor(metric) > 0.0 } }
 
-    val animProgress = remember { Animatable(0f) }
-    LaunchedEffect(buckets, metric) {
-        if (motion.style == MotionStyle.REDUCED) {
-            animProgress.snapTo(1f)
-        } else {
-            animProgress.snapTo(0f)
-            animProgress.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
-        }
+    // Updating prices or receiving a new row must never collapse a visible chart to zero.
+    val animate = allowAmbientMotion()
+    val animProgress = remember(metric) { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(animate, metric) {
+        if (!animate) animProgress.snapTo(1f)
+        else if (animProgress.value < 1f) animProgress.animateTo(1f, tween(MotionTiming.EXPAND, easing = FastOutSlowInEasing))
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!compact) {
             val inspected = buckets.getOrNull(selectedIdx)
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = inspected?.let { "${it.label} · ${formatMetricValue(it.valueFor(metric), metric)}" }
-                        ?: if (hasData) tr(R.string.stats_tap_node_hint) else tr(R.string.stats_no_records),
+                    text = inspected?.let { "${it.label} · ${it.labelFor(metric)}" }
+                        ?: buckets.lastOrNull()?.let { "${it.label} · ${it.labelFor(metric)}" } ?: "—",
                     style = MaterialTheme.typography.labelMedium,
                     color = if (inspected != null) scheme.primary else scheme.onSurfaceVariant,
                 )
                 Text(
-                    text = tr(R.string.stats_peak, formatMetricValue(if (hasData) maxVal else 0.0, metric)),
+                    text = tr(R.string.stats_peak, buckets.peakLabel(metric)),
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                 )
@@ -548,7 +698,8 @@ fun InteractiveAreaChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (compact) 76.dp else 156.dp)
-                .pointerInput(buckets) {
+                .seriesInspection(buckets, selectedIdx, metric) { selectedIdx = it }
+                .pointerInput(buckets, metric) {
                     detectTapGestures { offset ->
                         if (buckets.isNotEmpty() && size.width > 0) {
                             val idx = ((offset.x / size.width) * (buckets.size - 1).coerceAtLeast(1))
@@ -559,7 +710,7 @@ fun InteractiveAreaChart(
                     }
                 },
         ) {
-            if (buckets.size < 2) return@Canvas
+            if (buckets.isEmpty()) return@Canvas
             val w = size.width
             val h = size.height
             val padY = 10.dp.toPx()
@@ -569,9 +720,14 @@ fun InteractiveAreaChart(
 
             val pts = buckets.mapIndexed { i, b ->
                 val r = if (hasData) (b.valueFor(metric) / maxVal).toFloat().coerceIn(0f, 1f) * progress else 0f
-                Offset(i * stepX, h - padY - r * usableH)
+                Offset(if (buckets.size == 1) w / 2 else i * stepX, h - padY - r * usableH)
             }
 
+            if (pts.size == 1) {
+                drawCircle(scheme.primary.copy(alpha = 0.15f), 10.dp.toPx(), pts.first())
+                drawCircle(scheme.primary, 4.dp.toPx(), pts.first())
+                return@Canvas
+            }
             val linePath = Path().apply {
                 moveTo(pts.first().x, pts.first().y)
                 for (i in 0 until pts.lastIndex) {
@@ -619,10 +775,10 @@ fun InteractiveAreaChart(
         if (buckets.isNotEmpty()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(buckets.first().label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-                if (!compact && buckets.size >= 3) {
+                if (!compact && buckets.size >= 3 && buckets.first().label.length <= 5) {
                     Text(buckets[buckets.size / 2].label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 }
-                Text(buckets.last().label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                if (buckets.size > 1) Text(buckets.last().label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
             }
         }
     }
@@ -635,10 +791,9 @@ fun ProviderDonutChart(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val motion = LocalMoonswellMotion.current
-    val fallback = scheme.secondary
+    val fallback = Color(0xFF926AD8)
 
-    if (slices.isEmpty()) {
+    if (slices.none { it.share > 0f }) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -650,26 +805,34 @@ fun ProviderDonutChart(
         return
     }
 
-    val animProgress = remember { Animatable(0f) }
-    LaunchedEffect(slices, metric) {
-        if (motion.style == MotionStyle.REDUCED) {
-            animProgress.snapTo(1f)
-        } else {
-            animProgress.snapTo(0f)
-            animProgress.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
-        }
+    // Updating prices or receiving a new row must never collapse a visible chart to zero.
+    val animate = allowAmbientMotion()
+    val animProgress = remember(metric) { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(animate, metric) {
+        if (!animate) animProgress.snapTo(1f)
+        else if (animProgress.value < 1f) animProgress.animateTo(1f, tween(MotionTiming.EXPAND, easing = FastOutSlowInEasing))
     }
 
-    val totalLabel = if (metric == StatsMetric.COST) {
-        "$${String.format("%.3f", slices.sumOf { it.costUsd })}"
-    } else {
-        TokenEstimator.formatCompactCount(slices.sumOf { it.tokens }.toInt())
+    val coverage = slices.fold(UsageCoverage()) { total, item -> total + item.coverage }
+    val totalLabel = when (metric) {
+        StatsMetric.REQUESTS -> coverage.requestLabel()
+        StatsMetric.COST -> coverage.priceLabel(slices.sumOf { it.costUsd })
+        StatsMetric.CACHE -> coverage.tokenLabel(slices.sumOf { it.cacheReadTokens })
+        StatsMetric.TOKENS -> coverage.tokenLabel(slices.sumOf { it.tokens })
     }
+    val title = tr(when (metric) {
+        StatsMetric.REQUESTS -> R.string.usage_requests
+        StatsMetric.COST -> R.string.usage_cost
+        StatsMetric.CACHE -> R.string.stats_cache_reads
+        StatsMetric.TOKENS -> R.string.stats_total_tokens
+    })
+    val big = LocalDensity.current.fontScale > 1.25f || totalLabel.length > 9
 
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
     ) {
         Box(
             modifier = Modifier.size(132.dp),
@@ -682,11 +845,12 @@ fun ProviderDonutChart(
                 val progress = animProgress.value
                 var startAngle = -90f
                 slices.forEach { s ->
-                    val sweep = (s.share * 360f * progress).coerceAtLeast(2f)
+                    if (s.share <= 0f) return@forEach
+                    val sweep = s.share * 360f * progress
                     drawArc(
                         color = providerChartColor(s.provider, fallback),
                         startAngle = startAngle,
-                        sweepAngle = (sweep - 2f).coerceAtLeast(1f),
+                        sweepAngle = if (s.share == 1f) sweep else sweep - minOf(1.5f, sweep * 0.08f),
                         useCenter = false,
                         topLeft = Offset(inset, inset),
                         size = arcSize,
@@ -695,14 +859,14 @@ fun ProviderDonutChart(
                     startAngle += sweep
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!big) Column(Modifier.width(95.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = totalLabel,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = scheme.onSurface,
                 )
                 Text(
-                    text = if (metric == StatsMetric.COST) tr(R.string.stats_total_cost) else tr(R.string.stats_total_tokens),
+                    text = title,
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                 )
@@ -710,10 +874,11 @@ fun ProviderDonutChart(
         }
 
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.widthIn(min = 188.dp).weight(1f),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            slices.forEach { s ->
+            if (big) Text("$title · $totalLabel", style = MaterialTheme.typography.titleMedium)
+            slices.filter { it.share > 0f }.forEach { s ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

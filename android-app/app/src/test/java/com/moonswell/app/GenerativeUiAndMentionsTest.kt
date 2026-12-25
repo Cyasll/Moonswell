@@ -26,6 +26,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GenerativeUiAndMentionsTest {
+    @Test fun localizedMentionLabelsResolveAcrossLanguageSwitchesAndRespectRevocation() {
+        val tools = setOf("ui_generative_render", "web_search", "phone_ui_tree", "memory_read", "device_status",
+            "agents_md_read", "subsession_spawn", "gallery_search_media")
+        val parser = MentionDirectiveParser
+        val full = parser.availableCatalog(emptyList(), emptyList(), tools, remote = false)
+        val reduced = parser.availableCatalog(emptyList(), emptyList(), tools - "web_search", remote = false)
+        assertEquals(8, full.size)
+        for (language in listOf("zh", "en", "ja", "ko")) {
+            val entries = parser.localized(full, language)
+            val text = entries.joinToString(" ") { it.tag }
+            for (reader in listOf("zh", "en", "ja", "ko")) {
+                val match = parser.inlineOptions(parser.localized(full, reader), text)
+                assertEquals(entries.map { it.id }, match.map { it.id })
+                val filtered = parser.resolveTurnDirectives(entries, text, emptyList(), emptyList(),
+                    parser.localized(reduced, reader)).first
+                assertFalse(filtered.any { it.id == "web_search" })
+            }
+        }
+        assertTrue(parser.inlineOptions(full, "test@web.org test@PhoneUse").isEmpty())
+        assertEquals(listOf("web_search"), parser.inlineOptions(full, "@Web @検索 @웹검색 @联网搜索").map { it.id })
+    }
+
 
     @Test
     fun generativeUiParserHandlesChartsPhysicsAndTrailingCommas() {
