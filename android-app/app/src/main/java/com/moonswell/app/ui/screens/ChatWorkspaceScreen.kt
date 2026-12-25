@@ -1,5 +1,8 @@
 package com.moonswell.app.ui.screens
 
+import com.moonswell.app.ui.components.HeadingActions
+import androidx.compose.ui.draw.clipToBounds
+import com.moonswell.app.ui.components.primaryBottomInsets
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -9,18 +12,14 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -29,10 +28,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,11 +42,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -57,6 +54,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.focus.FocusRequester
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.key
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -66,7 +76,6 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -129,27 +138,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.zIndex
 import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -172,38 +177,52 @@ import com.moonswell.app.data.StatsTimeRange
 import com.moonswell.app.data.SubSessionStatus
 import com.moonswell.app.data.ThinkingLevel
 import com.moonswell.app.data.ToolCallRecord
-import com.moonswell.app.data.ToolCategory
-import com.moonswell.app.data.ToolPermissionOverride
+import com.moonswell.app.data.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.LazyListState
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import com.moonswell.app.data.TurnUsageStats
 import com.moonswell.app.data.UsageAnalytics
 import com.moonswell.app.data.VaultRepository
 import com.moonswell.app.data.VaultSnapshot
 import com.moonswell.app.data.WorkspaceDocsRepository
+import com.moonswell.app.BuildConfig
+import com.moonswell.app.computer.*
+import com.moonswell.app.harness.ModelConnection
 import com.moonswell.app.harness.AgentExecutionManager
 import com.moonswell.app.harness.DirectApiHarnessBackend
 import com.moonswell.app.harness.MentionDirectiveParser
-import com.moonswell.app.harness.MentionKind
 import com.moonswell.app.harness.MentionOption
 import com.moonswell.app.security.ReleasePrivacy
+import com.moonswell.app.ui.components.PhoneUseDisclosure
 import com.moonswell.app.ui.components.PrivacyDialog
+import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.Pause
+import com.moonswell.app.harness.HoldReason
+import com.moonswell.app.harness.explanation
 import com.moonswell.app.harness.PendingToolApproval
 import com.moonswell.app.harness.TokenEstimator
+import com.moonswell.app.harness.TaskSummary
 import com.moonswell.app.harness.ToolApprovalDecision
 import com.moonswell.app.system.AppNotificationManager
 import com.moonswell.app.R
+import com.moonswell.app.ui.theme.LocalBackdropLabel
 import com.moonswell.app.data.ThinkingThumbStyle
 import com.moonswell.app.data.ThinkingTier
 import com.moonswell.app.data.ThinkingTierCatalog
-import com.moonswell.app.data.VisualBrandingConfig
 import com.moonswell.app.data.WorkspaceConfig
 import com.moonswell.app.system.AttachmentStorage
+import com.moonswell.app.system.AttachmentImportFailure
 import com.moonswell.app.system.DeviceGalleryManager
 import com.moonswell.app.system.MoonswellAccessibilityService
-import com.moonswell.app.ui.components.CustomTabsHelper
 import com.moonswell.app.ui.components.GithubHeatmapCard
 import com.moonswell.app.ui.components.MiniSevenDayTrendCard
 import com.moonswell.app.ui.components.MoonswellBadgeMark
 import com.moonswell.app.ui.components.MoonswellBottomSheet
+import com.moonswell.app.ui.components.LocalAppWindow
 import com.moonswell.app.ui.components.ProviderBrandLogo
 import com.moonswell.app.ui.components.ProviderThinkingIndicator
 import com.moonswell.app.ui.components.RichMarkdownView
@@ -217,10 +236,10 @@ import com.moonswell.app.ui.i18n.LocalLocalizedResources
 import com.moonswell.app.ui.i18n.localizedLabel
 import com.moonswell.app.ui.i18n.localizedQuantity
 import com.moonswell.app.ui.i18n.localizedToolDescription
-import com.moonswell.app.ui.i18n.localizedSubtitle
 import com.moonswell.app.ui.i18n.localizedSummary
-import com.moonswell.app.ui.i18n.localizedTitle
 import com.moonswell.app.ui.i18n.tr
+import com.moonswell.app.ui.theme.composerRadius
+import com.moonswell.app.data.MotionStyle
 import com.moonswell.app.ui.theme.LocalMoonswellMotion
 import com.moonswell.app.ui.theme.LocalProviderIdentity
 import com.moonswell.app.ui.theme.LocalSurfaceFrosted
@@ -241,13 +260,14 @@ fun ChatWorkspaceScreen(
     harness: DirectApiHarnessBackend,
     isDarkTheme: Boolean,
     onUpdateLayout: ((LayoutConfig) -> LayoutConfig) -> Unit,
-    onUpdateVisual: ((VisualBrandingConfig) -> VisualBrandingConfig) -> Unit = {},
+    onOpenAppearance: () -> Unit,
     onUpdateWorkspace: ((WorkspaceConfig) -> WorkspaceConfig) -> Unit = {},
     onNavigateKeys: () -> Unit,
+    onDrawerVisibility: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    val localizedRes = LocalLocalizedResources.current ?: context.resources
+    val localizedRes = LocalLocalizedResources.current ?: androidx.compose.ui.platform.LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
@@ -257,26 +277,54 @@ fun ChatWorkspaceScreen(
     val triggerHaptic = rememberHapticTrigger()
     val scope = rememberCoroutineScope()
 
-    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
-    val composerBottomMargin by animateDpAsState(
-        targetValue = if (isImeVisible) 8.dp else 72.dp,
-        animationSpec = tween(220),
-        label = "composerBottomMargin",
-    )
+    val window = LocalAppWindow.current
+    val keyboardInsets = WindowInsets.ime
+    // Only cross density breakpoints on window resize. IME insets move the composer at layout time.
+    val short = window.height < 460
+    val narrowHeader = window.chatWidth < 365 || window.chatWidth < 340 * density.fontScale
+    val room by remember(window.height, density, keyboardInsets) {
+        derivedStateOf {
+            val available = window.height - keyboardInsets.getBottom(density) / density.density
+            // The thresholds only remove controls that would obscure input in genuinely small windows.
+            when {
+                available >= 500 -> 500
+                available >= 370 -> 370
+                available >= 280 -> 280
+                available >= 240 -> 240
+                available >= 214 -> 214
+                else -> 0
+            }
+        }
+    }
+    val keyboardOnly = room < 280
+    val composerBottomMargin = 4.dp
 
     val activeSession = vaultSnapshot.activeSession ?: ChatSession(
         id = "sess_default",
         permissionTemplate = prefs.layout.defaultPermissionTemplate,
     )
     val boundCard = vaultSnapshot.resolveSessionCard(activeSession)
-    var pendingSend by remember(activeSession.id, boundCard?.baseUrl) { mutableStateOf<Pair<String, List<MentionOption>>?>(null) }
+    val computers = remember { ComputerDirectory.get(context.applicationContext) }
+    val devices by computers.cards.collectAsStateWithLifecycle()
+    val computerBackend = remember(vault,pricingRepo,docsRepo) {
+        ComputerAgent(context.applicationContext,vault,pricingRepo,docsRepo)
+    }
+    val isComputer = activeSession.remoteDeviceId != null
+    val computer = devices.find { it.id == activeSession.remoteDeviceId }
+    val profile = computer?.profile?.takeIf { it.identity == activeSession.remoteAccountId }
+    val computerModel = profile?.model(activeSession.boundModelId)
+    val computerReady = BuildConfig.COMPUTER_PREVIEW && computer?.available == true && computerModel != null
+    // A turn is marked pending even on a successful request. Only a pending task that is
+    // still unresolved when the user sends again needs a fresh warning.
+    var computerConsent by remember(activeSession.id, activeSession.permissionRevision, activeSession.remoteDeviceId,
+        activeSession.remoteAccountId, activeSession.boundModelId) { mutableStateOf<String?>(null) }
+    var pendingSend by remember(activeSession.id, activeSession.permissionRevision, boundCard?.baseUrl, boundCard?.id,
+        boundCard?.encryptedApiKey, activeSession.remoteDeviceId,
+        activeSession.remoteAccountId, activeSession.boundModelId) { mutableStateOf<Pair<String, List<MentionOption>>?>(null) }
     var phoneDisclosure by remember { mutableStateOf(false) }
-    val endpointLabel = boundCard?.let { ReleasePrivacy.recipient(it.baseUrl) }.orEmpty().ifBlank { tr(R.string.release_no_endpoint) }
-    if (phoneDisclosure) PrivacyDialog(
-        tr(R.string.release_phone_title), tr(R.string.release_phone_body, endpointLabel),
-        onConfirm = { phoneDisclosure = false; MoonswellAccessibilityService.openAccessibilitySettings(context) },
-        onDismiss = { phoneDisclosure = false },
-    )
+    val endpointLabel = if (isComputer) computer?.let { it.name + " · Codex" } ?: tr(R.string.computer_offline)
+        else boundCard?.let { ReleasePrivacy.recipient(it.baseUrl) }.orEmpty().ifBlank { tr(R.string.release_no_endpoint) }
+    if (phoneDisclosure) PhoneUseDisclosure(endpointLabel) { phoneDisclosure = false }
     val activeModelId = activeSession.boundModelId.ifBlank { boundCard?.selectedModelId.orEmpty() }
     val customTiersMap = remember(prefs.workspace.customThinkingTiersJson) {
         ThinkingTierCatalog.decodeCustomMap(prefs.workspace.customThinkingTiersJson)
@@ -284,42 +332,34 @@ fun ChatWorkspaceScreen(
     val activeThinkingProfileKey = remember(boundCard?.provider, activeModelId) {
         ThinkingTierCatalog.profileKeyFor(boundCard?.provider, activeModelId)
     }
-    val activeTiers = remember(boundCard?.provider, activeModelId, customTiersMap) {
-        ThinkingTierCatalog.resolveTiers(boundCard?.provider, activeModelId, customTiersMap)
+    val activeTiers = remember(boundCard?.provider, activeModelId, customTiersMap, isComputer, computerModel) {
+        if (isComputer) computerModel?.tiers().orEmpty()
+        else ThinkingTierCatalog.resolveTiers(boundCard?.provider, activeModelId, customTiersMap)
     }
-    val activeThinkingTier = remember(activeTiers, activeSession.thinkingTierWire, activeSession.thinkingLevel) {
-        ThinkingTierCatalog.resolveActiveTier(activeTiers, activeSession.thinkingTierWire, activeSession.thinkingLevel)
+    val activeThinkingTier = remember(activeTiers, activeSession.thinkingTierWire, activeSession.thinkingLevel, computerModel) {
+        val wire = if (computerModel == null) activeSession.thinkingTierWire
+            else computerModel.effort(activeSession.thinkingTierWire) ?: "auto"
+        ThinkingTierCatalog.resolveActiveTier(activeTiers, wire, activeSession.thinkingLevel)
     }
-    val enabledSkills = remember(vaultSnapshot.skills) { vaultSnapshot.skills.filter { it.enabled } }
-    val enabledMcps = remember(vaultSnapshot.mcpServers) { vaultSnapshot.mcpServers.filter { it.enabled } }
-    val registeredTools = remember(enabledMcps) { DirectApiHarnessBackend.collectRegisteredTools(enabledMcps) }
-    val registeredToolMeta = remember(enabledMcps) {
-        buildMap {
-            enabledMcps.forEach { srv ->
-                srv.discoveredTools.filter { it.name !in srv.disabledTools }.forEach { t ->
-                    val wireName = if (srv.isBuiltIn) t.name else "mcp__${srv.id}__${t.name}"
-                    put(wireName, t.category to t.description)
-                }
+    val enabledMcps = remember(vaultSnapshot.mcpServers, activeSession.coreTools, activeSession.toolPermissionOverrides,
+        activeSession.remoteDeviceId, computerReady, profile?.tools, computerModel?.tools, computerModel?.images) {
+        if (!isComputer) vaultSnapshot.serversFor(activeSession) else {
+            val names = coreOffer(vaultSnapshot, activeSession,
+                computerReady && profile?.tools == true && computerModel?.tools == true, images = computerModel?.images == true)
+                .mapTo(mutableSetOf()) { it.name }
+            vaultSnapshot.serversFor(activeSession).map { server ->
+                server.copy(discoveredTools = server.discoveredTools.filter { it.name in names })
             }
         }
+    }
+    val available = remember(enabledMcps) { DirectApiHarnessBackend.collectRegisteredTools(enabledMcps).map { it.name }.toSet() }
+    val enabledSkills = remember(vaultSnapshot.skills, available) {
+        vaultSnapshot.skills.filter { it.enabled && "skill_list" in available && "skill_read" in available }
     }
 
     val docsState by docsRepo.state.collectAsStateWithLifecycle()
     val phoneUseConnected by MoonswellAccessibilityService.serviceConnected.collectAsStateWithLifecycle()
     val phoneUseActive by MoonswellAccessibilityService.phoneUseActive.collectAsStateWithLifecycle()
-
-    val contextBreakdown = remember(
-        activeSession.messages,
-        activeSession.compactedSummary,
-        activeSession.attachedAgentDocNames,
-        activeModelId,
-        enabledSkills,
-        enabledMcps,
-        docsState.primaryAgentDocName,
-        docsState.memoryUpdatedAtMs,
-    ) {
-        harness.estimateContext(activeSession, activeModelId, enabledSkills, enabledMcps)
-    }
 
     // Collect process-wide background Agent runtime state (survives tab switch & backgrounding!)
     val runtime by AgentExecutionManager.state.collectAsStateWithLifecycle()
@@ -328,46 +368,122 @@ fun ChatWorkspaceScreen(
     val showStreamingRow = isStreaming && activeSession.messages.none { it.id == runtime.pendingMessageId }
     val isAnyRunning = runtime.isRunning
 
-    var inputText by remember { mutableStateOf("") }
+    val language = localizedRes.configuration.locales[0].language
+    val mentionCatalog = remember(enabledSkills, docsState.agentDocs, available, isComputer, language) {
+        MentionDirectiveParser.localized(
+            MentionDirectiveParser.availableCatalog(enabledSkills, docsState.agentDocs, available, isComputer), language,
+        )
+    }
+    var actionMessage by remember(activeSession.id) { mutableStateOf<ChatMessage?>(null) }
+    var editing by remember(activeSession.id) { mutableStateOf<EditContext?>(null) }
+    var undo by remember(activeSession.id) { mutableStateOf<RevisionResult?>(null) }
+    var confirmEditMode by remember(activeSession.id) { mutableStateOf(false) }
+    // Only save the number of visible steps by message ID. Streaming and saved turns
+    // use the same ID, even when LazyColumn evicts the row or a resize recreates the screen.
+    var visibleSteps by rememberSaveable(activeSession.id) { mutableStateOf(mapOf<String, Int>()) }
+    val composerFocus = remember { FocusRequester() }
+    var inputText by remember(activeSession.id) { mutableStateOf(activeSession.draft.text) }
     var composerFocused by remember { mutableStateOf(false) }
-    var selectedMentions by remember(activeSession.id) { mutableStateOf<List<MentionOption>>(emptyList()) }
-    var pendingAttachments by remember(activeSession.id) { mutableStateOf<List<ChatAttachment>>(emptyList()) }
+    var selectedMentionIds by remember(activeSession.id) { mutableStateOf(activeSession.draft.mentionIds) }
+    val selectedMentions = remember(mentionCatalog, selectedMentionIds) {
+        selectedMentionIds.mapNotNull { id -> mentionCatalog.firstOrNull { it.id == id } }
+    }
+    var pendingAttachments by remember(activeSession.id) { mutableStateOf(activeSession.draft.attachments) }
+    fun currentDraft() = editing?.draft ?: SessionDraft(inputText, selectedMentions.map { it.id }, pendingAttachments)
+    fun restoreDraft(value: SessionDraft) {
+        inputText = value.text
+        selectedMentionIds = value.mentionIds
+        pendingAttachments = value.attachments
+    }
+    val latestMessage = activeSession.messages.lastOrNull()?.id
+    LaunchedEffect(latestMessage, isStreaming) {
+        if (!isStreaming && activeSession.remoteDeviceId != null && editing == null &&
+            currentDraft().isEmpty && !activeSession.draft.isEmpty && runtime.errorBanner != null) {
+            restoreDraft(activeSession.draft)
+        }
+    }
+    LaunchedEffect(undo, isStreaming) {
+        if (undo != null && !isStreaming) { delay(12_000); undo = null }
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val windowInfo = LocalWindowInfo.current
+    fun cancelEdit() {
+        val draft = editing?.draft ?: return
+        editing = null
+        restoreDraft(draft)
+        focusManager.clearFocus()
+    }
+    BackHandler(enabled = editing != null) { cancelEdit() }
+    LaunchedEffect(editing?.original?.id) {
+        if (editing == null) return@LaunchedEffect
+        // Modal sheets temporarily own the window containing the keyboard.
+        snapshotFlow { windowInfo.isWindowFocused }.first { it }
+        withFrameNanos { }
+        composerFocus.requestFocus()
+        keyboard?.show()
+    }
+    LaunchedEffect(activeSession.id, latestMessage, inputText, selectedMentions, pendingAttachments, editing?.original?.id) {
+        val value = currentDraft()
+        if (value != activeSession.draft) {
+            delay(400)
+            kotlinx.coroutines.withContext(Dispatchers.IO) { vault.saveDraft(activeSession.id, value, latestMessage) }
+        }
+    }
+    DisposableEffect(activeSession.id, latestMessage) {
+        onDispose {
+            val draft = currentDraft()
+            if (vault.state.value.sessions.firstOrNull { it.id == activeSession.id }?.draft != draft) {
+                vault.saveDraft(activeSession.id, draft, latestMessage)
+            }
+        }
+    }
     var showAttachmentSheet by remember { mutableStateOf(false) }
-    var importingAttachment by remember { mutableStateOf(false) }
-    var manualMentionPickerOpen by remember { mutableStateOf(false) }
-    var showThinkingSheet by remember { mutableStateOf(false) }
-    var hudExpanded by remember { mutableStateOf(false) }
-    var showModelPicker by remember { mutableStateOf(false) }
+    var importingAttachment by remember(activeSession.id) { mutableStateOf(false) }
+    var attachmentIssue by rememberSaveable(activeSession.id) { mutableStateOf<Int?>(null) }
+    var manualMentionPickerOpen by remember(activeSession.id) { mutableStateOf(false) }
+    var mentionDismissed by remember(activeSession.id, inputText) { mutableStateOf(false) }
+    var showThinkingSheet by rememberSaveable { mutableStateOf(false) }
+    var hudExpanded by remember(activeSession.id) { mutableStateOf(false) }
+    var showModelPicker by rememberSaveable(activeSession.id) { mutableStateOf(false) }
+    var newChatGroup by rememberSaveable(activeSession.id) { mutableStateOf<String?>(null) }
+    fun dismissModelPicker() {
+        showModelPicker = false
+        newChatGroup = null
+    }
     var showSessionManager by remember { mutableStateOf(false) }
-    var showPermissionsSheet by remember { mutableStateOf(false) }
+    var showPermissionsSheet by rememberSaveable { mutableStateOf(false) }
     var editingMetaSession by remember { mutableStateOf<ChatSession?>(null) }
     var localError by remember { mutableStateOf<String?>(null) }
 
     fun importAttachmentUris(uris: List<android.net.Uri>) {
-        if (uris.isEmpty()) return
+        if (uris.isEmpty() || importingAttachment) return
+        val free = (6 - pendingAttachments.size).coerceAtLeast(0)
+        if (free == 0) {
+            attachmentIssue = R.string.chat_max_attachments_toast
+            return
+        }
+        attachmentIssue = null
+        importingAttachment = true
         scope.launch {
-            importingAttachment = true
-            val added = mutableListOf<ChatAttachment>()
-            val errors = mutableListOf<String>()
-            val remainingSlots = (6 - pendingAttachments.size).coerceAtLeast(0)
-            if (remainingSlots == 0) {
-                Toast.makeText(context, localizedRes.getString(R.string.chat_max_attachments_toast), Toast.LENGTH_SHORT).show()
+            try {
+                val added = mutableListOf<ChatAttachment>()
+                var failure: Int? = null
+                for (uri in uris.take(free)) {
+                    AttachmentStorage.importFromUri(context, uri)
+                        .onSuccess { added.add(it) }
+                        .onFailure { error ->
+                            if (failure == null) failure = (error as? AttachmentImportFailure)?.messageId
+                                ?: R.string.file_unreadable
+                        }
+                }
+                if (added.isNotEmpty()) {
+                    pendingAttachments = pendingAttachments + added
+                    triggerHaptic()
+                }
+                attachmentIssue = failure ?: R.string.chat_max_attachments_toast.takeIf { uris.size > free }
+            } finally {
                 importingAttachment = false
-                return@launch
             }
-            for (u in uris.take(remainingSlots)) {
-                val res = AttachmentStorage.importFromUri(context, u)
-                res.onSuccess { added.add(it) }
-                    .onFailure { errors.add(it.message ?: localizedRes.getString(R.string.chat_read_failed)) }
-            }
-            if (added.isNotEmpty()) {
-                pendingAttachments = pendingAttachments + added
-                triggerHaptic()
-            }
-            if (errors.isNotEmpty()) {
-                Toast.makeText(context, errors.first(), Toast.LENGTH_LONG).show()
-            }
-            importingAttachment = false
         }
     }
 
@@ -383,17 +499,18 @@ fun ChatWorkspaceScreen(
         importAttachmentUris(uris)
     }
 
-    val mentionCatalog = remember(enabledSkills, docsState.agentDocs) {
-        MentionDirectiveParser.buildCatalog(enabledSkills, docsState.agentDocs)
-    }
     val trailingMentionQuery = remember(inputText) {
         MentionDirectiveParser.extractTrailingMentionQuery(inputText)
     }
-    val showMentionPopup = !activeSession.isReadOnly && (manualMentionPickerOpen || trailingMentionQuery != null)
-    val filteredMentions = remember(mentionCatalog, trailingMentionQuery, selectedMentions) {
-        val selectedIds = selectedMentions.map { it.id }.toSet()
-        MentionDirectiveParser.filterOptions(mentionCatalog, trailingMentionQuery.orEmpty())
-            .filter { it.id !in selectedIds }
+    val mentionChoices = remember(mentionCatalog, trailingMentionQuery, selectedMentionIds) {
+        MentionChoices(mentionCatalog, selectedMentionIds, trailingMentionQuery)
+    }
+    val shortPicker = window.height < 400
+    val showMentionPopup = !activeSession.isReadOnly && mentionChoices.options.isNotEmpty() &&
+        (manualMentionPickerOpen || (!shortPicker && !keyboardOnly && mentionChoices.hasQuery && !mentionDismissed))
+    fun dismissMentions() {
+        manualMentionPickerOpen = false
+        mentionDismissed = true
     }
 
     // Switching or creating a fresh session immediately disarms any prior aborted turn's Kill Switch state
@@ -403,7 +520,19 @@ fun ChatWorkspaceScreen(
         }
     }
 
-    val activeErrorBanner = localError ?: runtime.errorBanner
+    val connectionProblem = if (isComputer && !isStreaming && (!computerReady || activeSession.remotePendingTurn != null)) {
+        tr(when {
+            computer == null -> R.string.computer_revoked
+            computer.checking -> R.string.computer_checking
+            !computer.available -> (computer.error ?: computer.profile?.issue ?: LinkProblem.OFFLINE).messageId()
+            profile == null -> R.string.computer_changed
+            computerModel == null -> R.string.computer_model
+            else -> R.string.computer_stale
+        })
+    } else null
+    val showConnectionNotice = connectionProblem != null && !keyboardOnly
+    val activeErrorBanner = attachmentIssue?.let { tr(it) }
+        ?: (localError ?: runtime.errorBanner)?.takeUnless { it == connectionProblem }
 
     // Live Android OS permission states (refreshed automatically on resume from System Settings!)
     var hasNotifPerm by remember { mutableStateOf(AppNotificationManager.hasNotificationPermission(context)) }
@@ -444,14 +573,38 @@ fun ChatWorkspaceScreen(
         ).show()
     }
 
-    val listState = rememberLazyListState()
-    var autoFollowBottom by remember(activeSession.id) { mutableStateOf(true) }
+    val initialReading = remember(activeSession.id) { activeSession.readingStart() }
+    val listState = rememberSaveable(activeSession.id, saver = LazyListState.Saver) {
+        LazyListState(initialReading?.first ?: 0, initialReading?.second ?: 0)
+    }
+    val following = rememberSaveable(activeSession.id) { mutableStateOf(initialReading == null) }
+    var autoFollowBottom by following
+    TrackReading(vault, activeSession.id, listState, following)
+
+    // Opening a timeline is an explicit reading action. Preserve the position of its header
+    // as it grows, including when a currently streaming round becomes a saved message.
+    var resumeAfterTools by rememberSaveable(activeSession.id) { mutableStateOf(false) }
+    fun showSteps(id: String, limit: Int) {
+        if (limit > 0) {
+            // Loading the next page is also a reading gesture, even from the last row.
+            resumeAfterTools = resumeAfterTools || autoFollowBottom
+            autoFollowBottom = false
+            visibleSteps = visibleSteps + (id to limit)
+        } else {
+            visibleSteps = visibleSteps - id
+            if (visibleSteps.isEmpty() && resumeAfterTools) {
+                resumeAfterTools = false
+                autoFollowBottom = true
+            }
+        }
+    }
 
     // Detect genuine finger scroll immediately so users can freely scroll up OR down while Agent streams!
-    val userScrollInterceptor = remember {
+    val userScrollInterceptor = remember(activeSession.id) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    resumeAfterTools = false
                     autoFollowBottom = false
                 }
                 return Offset.Zero
@@ -459,76 +612,94 @@ fun ChatWorkspaceScreen(
         }
     }
 
-    // Re-engage auto-follow once the user scrolls back to the bottom edge
-    LaunchedEffect(listState.isScrollInProgress, listState.canScrollForward) {
-        if (!listState.isScrollInProgress && !listState.canScrollForward) {
+    // Reading history belongs to the user until a scroll ends at the bottom. Resizing the window
+    // alone must not re-enable following. Observe measured overflow instead of restarting a scroll
+    // for every token or keyboard frame, including when the last row changes height asynchronously.
+    LaunchedEffect(listState) {
+        var wasMoving = false
+        snapshotFlow { listState.isScrollInProgress }.collect { moving ->
+            if (wasMoving && !moving && !listState.canScrollForward) autoFollowBottom = true
+            wasMoving = moving
+        }
+    }
+    LaunchedEffect(listState, autoFollowBottom) {
+        if (!autoFollowBottom) return@LaunchedEffect
+        snapshotFlow {
+            if (listState.canScrollForward && !listState.isScrollInProgress)
+                listState.layoutInfo.totalItemsCount - 1 else -1
+        }.collect { last ->
+            if (last >= 0 && autoFollowBottom && !listState.isScrollInProgress) {
+                listState.scrollToItem(last)
+            }
+        }
+    }
+    val showScrollToBottom by remember(listState) {
+        derivedStateOf { !autoFollowBottom && listState.canScrollForward }
+    }
+
+    val reduceMotion = LocalMoonswellMotion.current.style == MotionStyle.REDUCED
+    var jumping by remember(listState) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun jumpToLatest() {
+        if (jumping?.isActive == true) return
+        resumeAfterTools = false
+        jumping = scope.launch {
+            val anchor = listState.layoutInfo.totalItemsCount - 1
+            if (anchor >= 0) {
+                if (reduceMotion) listState.scrollToItem(anchor) else listState.animateScrollToItem(anchor)
+            }
+            // User drag cancels the animation and keeps the new reading position.
             autoFollowBottom = true
         }
     }
 
-    val showScrollToBottom by remember {
-        derivedStateOf {
-            listState.canScrollForward
-        }
-    }
-
-    LaunchedEffect(
-        activeSession.messages.size,
-        runtime.streamingText.length,
-        runtime.streamingThinking.length,
-        runtime.streamingTools.size,
-        runtime.pendingApproval != null,
-        autoFollowBottom,
-    ) {
-        if (!autoFollowBottom || listState.isScrollInProgress) return@LaunchedEffect
-        val bottomIndex = activeSession.messages.size + if (showStreamingRow) 1 else 0
-        if (bottomIndex > 0) {
-            // Scroll directly to the trailing bottom_anchor item so tall streaming bubbles never yank back up!
-            listState.scrollToItem(bottomIndex)
-        }
-    }
-
     fun sendPrompt(rawPrompt: String, chips: List<MentionOption> = selectedMentions) {
-        autoFollowBottom = true
         val trimmed = rawPrompt.trim()
         val attachmentsToSend = pendingAttachments
-        if ((trimmed.isEmpty() && chips.isEmpty() && attachmentsToSend.isEmpty()) || isAnyRunning) return
+        if (activeSession.isReadOnly || (trimmed.isEmpty() && chips.isEmpty() && attachmentsToSend.isEmpty()) || isAnyRunning) return
         val card = boundCard
-        if (card == null) {
-            localError = localizedRes.getString(R.string.chat_need_key_toast)
-            return
-        }
-        if (!ReleasePrivacy.permitsEndpoint(context, card.baseUrl)) {
-            pendingSend = rawPrompt to chips.toList()
-            return
+        val connection = if (isComputer) {
+            if (!computerReady || !computers.isCurrent(computer.id,profile.identity)) {
+                localError = localizedRes.getString(R.string.task_no_source)
+                return
+            }
+            if (computerConsent == null || (activeSession.remotePendingTurn != null && computerConsent != activeSession.remotePendingTurn)) {
+                pendingSend = rawPrompt to chips.toList()
+                return
+            }
+            ModelConnection.Computer(computer.id,profile.identity,endpointLabel)
+        } else {
+            if (card == null) {
+                localError = localizedRes.getString(R.string.chat_need_key_toast)
+                return
+            }
+            if (!ReleasePrivacy.permitsEndpoint(context, card)) {
+                pendingSend = rawPrompt to chips.toList()
+                return
+            }
+            ModelConnection.Direct(card)
         }
         val (resolvedMentions, explicitDirectives) = MentionDirectiveParser.resolveTurnDirectives(
             selectedOptions = chips,
             rawUserText = trimmed,
             enabledSkills = enabledSkills,
             agentDocs = docsState.agentDocs,
+            available = mentionCatalog,
         )
-        // Ensure chip tags are visibly recorded in the user's message bubble if not already typed inline
-        val missingTags = chips.map { it.tag }.filterNot { trimmed.contains(it, ignoreCase = true) }
-        val prompt = buildString {
-            if (missingTags.isNotEmpty()) {
-                append(missingTags.joinToString(" "))
-                if (trimmed.isNotEmpty()) append(" ")
-            }
-            append(trimmed)
-        }.trim()
+        val submitted = MentionDirectiveParser.submittedText(trimmed, resolvedMentions)
+        val prompt = submitted.content
         if (prompt.isEmpty() && attachmentsToSend.isEmpty()) return
 
         if (resolvedMentions.any { it.requiresAccessibility } && !phoneUseConnected) {
             Toast.makeText(context, localizedRes.getString(R.string.chat_need_a11y_toast), Toast.LENGTH_LONG).show()
         }
 
-        val modelToUse = activeModelId.ifBlank { card.selectedModelId }
+        val modelToUse = activeModelId.ifBlank { card?.selectedModelId.orEmpty() }
         triggerHaptic()
         focusManager.clearFocus()
         localError = null
         AgentExecutionManager.clearError()
 
+        attachmentIssue = null
         manualMentionPickerOpen = false
 
         val userMsg = ChatMessage(
@@ -536,31 +707,46 @@ fun ChatWorkspaceScreen(
             role = MessageRole.USER,
             content = prompt,
             attachments = attachmentsToSend,
+            recipientId = connection.id,
+            mentionIds = submitted.chipIds,
+            mentionPrefix = submitted.prefix,
         )
-        val fallbackTitle = attachmentsToSend.firstOrNull()?.displayName ?: localizedRes.getString(R.string.chat_attachment_session_title)
-        val newTitle = if (activeSession.messages.isEmpty()) prompt.ifBlank { fallbackTitle }.take(24) else activeSession.title
-        val sessionBeforeTurn = activeSession.copy(
-            boundCardId = activeSession.boundCardId ?: card.id,
-            boundModelId = modelToUse,
-        )
-        val saved = vault.updateSession(activeSession.id) { s ->
-            s.copy(
-                title = newTitle,
-                boundCardId = s.boundCardId ?: card.id,
-                boundModelId = modelToUse,
-                messages = s.messages + userMsg,
-            )
+        val newTitle = if (activeSession.followsFirstMessage && activeSession.messages.none { it.role == MessageRole.USER })
+            userMsg.suggestedTitle(localizedRes.getString(R.string.chat_attachment_session_title)) else activeSession.title
+        val edit = editing
+        val before = activeSession.copy(boundCardId = card?.id, boundModelId = modelToUse)
+        val sessionBeforeTurn = if (edit != null) {
+            val result = vault.revise(
+                source = activeSession, messageId = edit.original.id, draft = SessionDraft(),
+                branch = edit.behavior == EditBehavior.BRANCH, replacement = userMsg, previousDraft = edit.draft,
+                emptyTitle = localizedRes.getString(R.string.chat_new_session),
+            ) ?: return
+            if (result.before != null) undo = result
+            else restoreDraft(edit.draft)
+            editing = null
+            result.session
+        } else {
+            val saved = vault.updateSession(activeSession.id) { s ->
+                s.copy(
+                    title = newTitle, automaticTitle = s.followsFirstMessage, boundCardId = card?.id,
+                    boundModelId = modelToUse, messages = s.messages + userMsg,
+                    draft = SessionDraft(), scroll = null,
+                )
+            }
+            if (!saved) return
+            undo = null
+            before
         }
-
-        if (!saved) return
-        inputText = ""
-        selectedMentions = emptyList()
-        pendingAttachments = emptyList()
+        if (sessionBeforeTurn.id == activeSession.id) {
+            autoFollowBottom = true
+            restoreDraft(if (edit == null) SessionDraft() else sessionBeforeTurn.draft)
+        }
 
         AgentExecutionManager.startTurn(
             appContext = context.applicationContext,
             vault = vault,
-            harness = harness,
+            harness = if (isComputer) computerBackend else harness,
+            connection = connection,
             session = sessionBeforeTurn,
             userText = prompt,
             card = card,
@@ -570,13 +756,74 @@ fun ChatWorkspaceScreen(
         )
     }
 
+    actionMessage?.let { message ->
+        MessageActions(activeSession, message, vaultSnapshot.editBehavior, isStreaming,
+            hasDraft = !currentDraft().isEmpty,
+            copy = { copyText(context, it, localizedRes.getString(R.string.action_copied)) },
+            dismiss = { actionMessage = null },
+        ) { action, mode ->
+            actionMessage = null
+            val value = currentDraft()
+            if (isStreaming) AgentExecutionManager.stopActiveTurn(context)
+            val current = vault.state.value.sessions.firstOrNull { it.id == activeSession.id } ?: return@MessageActions
+            val recovered = MentionDirectiveParser.draftFor(message, mentionCatalog)
+            when (action) {
+                MessageAction.EDIT -> {
+                    editing = EditContext(message, value, mode)
+                    restoreDraft(recovered)
+                }
+                MessageAction.RECALL, MessageAction.FORK, MessageAction.COPY_CHAT -> {
+                    val result = vault.revise(
+                        current, message.id, recovered, branch = action != MessageAction.RECALL,
+                        standalone = action == MessageAction.COPY_CHAT, previousDraft = value,
+                        emptyTitle = localizedRes.getString(R.string.chat_new_session),
+                    )
+                    if (result != null) {
+                        editing = null
+                        if (result.session.id == current.id) {
+                            undo = result
+                            restoreDraft(recovered)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmEditMode) {
+        AlertDialog(
+            onDismissRequest = { confirmEditMode = false },
+            title = { Text(tr(R.string.message_change)) },
+            text = {
+                val remaining = activeSession.messages.lastIndex - activeSession.messages.indexOfFirst { it.id == editing?.original?.id }
+                Text(localizedQuantity(R.plurals.message_impact, remaining.coerceAtLeast(0), remaining.coerceAtLeast(0)))
+            },
+            confirmButton = {
+                TextButton(onClick = { editing = editing?.copy(behavior = EditBehavior.OVERWRITE); confirmEditMode = false }) {
+                    Text(tr(R.string.message_overwrite))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editing = editing?.copy(behavior = EditBehavior.BRANCH); confirmEditMode = false }) {
+                    Text(tr(R.string.message_keep))
+                }
+            },
+        )
+    }
+
     pendingSend?.let { (text, mentions) ->
         PrivacyDialog(
-            tr(R.string.release_recipient_title), tr(R.string.release_recipient_body, endpointLabel),
+            tr(R.string.release_recipient_title),
+            if (isComputer) listOfNotNull(tr(R.string.computer_private,computer?.name ?: endpointLabel),
+                profile?.loginLabel(),activeSession.remotePendingTurn?.let { tr(R.string.computer_stale) }).joinToString("\n\n")
+            else tr(R.string.release_recipient_body, endpointLabel),
             onConfirm = {
                 pendingSend = null
-                boundCard?.let {
-                    ReleasePrivacy.allowEndpoint(context, it.baseUrl)
+                if (isComputer && computerReady) {
+                    computerConsent = activeSession.remotePendingTurn.orEmpty()
+                    sendPrompt(text, mentions)
+                } else boundCard?.let {
+                    ReleasePrivacy.allowEndpoint(context, it)
                     sendPrompt(text, mentions)
                 }
             },
@@ -586,28 +833,69 @@ fun ChatWorkspaceScreen(
 
     val surfaceAlpha = if (frosted) 0.78f else 0.94f
 
-    Column(
+    fun newChat(group: String) {
+        // Never inherit a revoked device, silently move to a billed API, or create an unusable chat.
+        if ((isComputer && !computerReady) || (!isComputer && boundCard == null)) {
+            showSessionManager = false
+            newChatGroup = group
+            showModelPicker = true
+            return
+        }
+        val source = activeSession.boundCardId?.takeIf { id -> vaultSnapshot.apiCards.any { it.id == id } }
+            ?: vaultSnapshot.activeCard?.id
+        vault.createNewSession(
+            title = localizedRes.getString(R.string.chat_new_session),
+            boundCardId = source,
+            boundModelId = activeModelId.takeIf { source == activeSession.boundCardId || activeSession.remoteDeviceId != null },
+            groupName = group, remoteDeviceId = activeSession.remoteDeviceId,
+            remoteAccountId = activeSession.remoteAccountId,
+        )
+    }
+    fun prepareRecoveryDraft(task: TaskSummary) {
+        val current = vault.state.value.sessions.firstOrNull { task.canContinue(it) } ?: return
+        if (AgentExecutionManager.state.value.isRunning) return
+        val same = current.id == activeSession.id
+        val draft = if (same) currentDraft() else current.draft
+        if (!draft.isEmpty || editing != null || importingAttachment) {
+            Toast.makeText(context, localizedRes.getString(R.string.task_save_draft), Toast.LENGTH_LONG).show()
+            return
+        }
+        val hint = if (current.remoteDeviceId != null) localizedRes.getQuantityString(R.plurals.task_computer_progress, task.completed, task.completed)
+            else localizedRes.getString(R.string.task_progress, task.round, task.completed)
+        val resumeDraft = SessionDraft(text = (hint + " · " + task.step.takeIf { it.isNotBlank() }.orEmpty())
+            .trimEnd(' ', '·') + "\n" + localizedRes.getString(R.string.task_continue))
+        if (vault.saveDraft(current.id, resumeDraft, current.messages.lastOrNull()?.id)) {
+            if (same) restoreDraft(resumeDraft) else vault.selectSession(current.id)
+        }
+    }
+    val interrupted = interruptedTurn(activeSession, isAnyRunning)
+    ConversationLayout(
+        vaultSnapshot, vault, runtime, showSessionManager, { showSessionManager = it }, onDrawerVisibility,
+        onEdit = { editingMetaSession = it }, onNew = ::newChat,
+        onContinue = ::prepareRecoveryDraft,
+    ) {
+    ChatViewport(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
+            .windowInsetsPadding(primaryBottomInsets()),
     ) {
-        // 1. Minimal SaaS Top Bar (Session Manager | Model Pill | Permissions & Phone Use | Remote)
-        Row(
+        // Chat header
+        if (!keyboardOnly) Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = if (narrowHeader) 9.dp else 14.dp, vertical = if (short) 3.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (narrowHeader) 5.dp else 8.dp),
         ) {
-            Surface(
-                modifier = Modifier.bouncyClickable(pressedScale = 0.92f) { showSessionManager = true },
+            if (!window.permanent) Surface(
+                modifier = Modifier.bouncyClickable(focusShape = CircleShape, pressedScale = 0.92f) { showSessionManager = true },
                 shape = CircleShape,
                 color = scheme.surfaceContainerHigh.copy(alpha = surfaceAlpha),
                 contentColor = scheme.onSurface,
                 border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.4f)),
             ) {
-                Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Menu,
                         contentDescription = tr(R.string.chat_sessions_title),
@@ -620,7 +908,8 @@ fun ChatWorkspaceScreen(
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .bouncyClickable(pressedScale = 0.97f) { showModelPicker = true },
+                    .heightIn(min = 48.dp)
+                    .bouncyClickable(focusShape = CircleShape, pressedScale = 0.97f) { showModelPicker = true },
                 shape = CircleShape,
                 color = if (identity == ProviderVisualIdentity.OPENAI) {
                     scheme.surfaceContainerLow.copy(alpha = surfaceAlpha)
@@ -631,36 +920,40 @@ fun ChatWorkspaceScreen(
                 border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.42f)),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = if (short) 3.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (isStreaming) {
+                    if (isStreaming && !runtime.awaitingHandoff && runtime.paused == null && runtime.pendingApproval == null) {
                         ProviderThinkingIndicator(size = 18.dp, active = true)
                     } else {
-                        ProviderBrandLogo(provider = boundCard?.provider, size = 18.dp)
+                        ProviderBrandLogo(provider = if (isComputer) ProviderType.OPENAI else boundCard?.provider, size = 18.dp)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = activeModelId.ifBlank { boundCard?.provider?.displayName ?: tr(R.string.chat_setup_key) },
+                            text = computerModel?.label ?: activeModelId.ifBlank { boundCard?.provider?.displayName ?: tr(R.string.computer_choose) },
                             style = MaterialTheme.typography.labelLarge,
                             color = scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Row(
+                        if (!short || density.fontScale < 1.3f) Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Text(
-                                text = if (activeSession.isReadOnly) tr(R.string.chat_readonly_sub) else (boundCard?.label ?: tr(R.string.chat_unbound_key)),
+                                text = when {
+                                    activeSession.isReadOnly -> tr(R.string.chat_readonly_sub)
+                                    isComputer -> computer?.name ?: tr(R.string.usage_computer)
+                                    else -> boundCard?.label ?: tr(R.string.chat_unbound_key)
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (activeSession.isReadOnly) scheme.tertiary else scheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
-                            Text(
+                            if (!narrowHeader && window.chatWidth >= density.fontScale * 370) Text(
                                 text = "· ${activeSession.permissionTemplate.localizedLabel()}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = scheme.primary,
@@ -680,7 +973,7 @@ fun ChatWorkspaceScreen(
 
             // Dedicated Permissions, Mounted Agents.md & Phone Use Button
             Surface(
-                modifier = Modifier.bouncyClickable(pressedScale = 0.92f) { showPermissionsSheet = true },
+                modifier = Modifier.bouncyClickable(focusShape = CircleShape, pressedScale = 0.92f) { showPermissionsSheet = true },
                 shape = CircleShape,
                 color = if (phoneUseActive) Color(0xFF10B981).copy(alpha = 0.22f) else scheme.surfaceContainerHigh.copy(alpha = surfaceAlpha),
                 contentColor = if (phoneUseActive) Color(0xFF10B981) else scheme.onSurface,
@@ -689,36 +982,33 @@ fun ChatWorkspaceScreen(
                     if (phoneUseConnected) Color(0xFF10B981).copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.4f),
                 ),
             ) {
-                Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Shield,
-                        contentDescription = tr(R.string.chat_permissions_title),
-                        tint = if (phoneUseConnected) Color(0xFF10B981) else scheme.onSurface,
-                        modifier = Modifier.size(19.dp),
+                        contentDescription = tr(R.string.chat_permissions_title) + " · " + activeSession.permissionTemplate.localizedLabel(),
+                        tint = when {
+                            activeSession.permissionTemplate == PermissionTemplate.FULL_ACCESS -> scheme.error
+                            phoneUseConnected -> scheme.primary
+                            else -> scheme.onSurface
+                        },
+                        modifier = Modifier.size(21.dp),
                     )
                 }
             }
 
-            Surface(
-                modifier = Modifier.bouncyClickable(pressedScale = 0.92f) {
-                    CustomTabsHelper.launchThemedCustomTab(
-                        context = context,
-                        rawUrl = prefs.workspace.remoteWebUrl,
-                        colorScheme = scheme,
-                        isDarkTheme = isDarkTheme,
-                    ).onFailure { err ->
-                        Toast.makeText(context, err.message ?: localizedRes.getString(R.string.chat_open_remote_failed), Toast.LENGTH_SHORT).show()
-                    }
+            if (!narrowHeader && !window.permanent) Surface(
+                modifier = Modifier.bouncyClickable(focusShape = CircleShape, pressedScale = 0.92f) {
+                    newChat(activeSession.groupName)
                 },
                 shape = CircleShape,
                 color = scheme.primaryContainer.copy(alpha = surfaceAlpha),
                 contentColor = scheme.onPrimaryContainer,
                 border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.28f)),
             ) {
-                Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = tr(R.string.acp_open_remote),
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = tr(R.string.chat_new_session),
                         tint = scheme.onPrimaryContainer,
                         modifier = Modifier.size(19.dp),
                     )
@@ -726,33 +1016,74 @@ fun ChatWorkspaceScreen(
             }
         }
 
-        // 2. Compact Telemetry HUD Strip
-        if (prefs.layout.showTelemetryHudBar) {
-            HarnessTelemetryHud(
-                breakdown = contextBreakdown,
-                session = activeSession,
-                activeCard = boundCard,
-                liveUsage = if (isStreaming) runtime.streamingUsage else null,
-                expanded = hudExpanded,
-                frostedAlpha = surfaceAlpha,
-                onToggleExpand = {
-                    triggerHaptic()
-                    hudExpanded = !hudExpanded
-                },
+        if (showConnectionNotice) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(connectionProblem,Modifier.weight(1f),
+                    style=MaterialTheme.typography.bodySmall,color=scheme.error)
+                TextButton(onClick=onNavigateKeys) { Text(tr(R.string.computer_manage)) }
+            }
+        }
+
+        // 2. Estimate only when the strip is shown. Ignore devices whose account no longer matches.
+        if (prefs.layout.showTelemetryHudBar && room >= (if (runtime.isRunning) 370 else 280)) {
+            val prices by pricingRepo.catalog.collectAsStateWithLifecycle()
+            val breakdown = if (isComputer) null else key(activeSession.id, activeModelId, boundCard?.id) {
+                val computed by produceState<ContextBreakdown?>(
+                    null, activeSession.messages, activeSession.compactedThroughId, activeSession.compactedSummary,
+                    activeSession.attachedAgentDocNames, enabledSkills, enabledMcps, docsState, prices, boundCard?.provider,
+                ) {
+                    value = withContext(Dispatchers.Default) {
+                        harness.estimateContext(activeSession, activeModelId, enabledSkills, enabledMcps, boundCard)
+                    }
+                }
+                computed
+            }
+            ContextPanel(
+                breakdown, activeSession, boundCard, profile, computerModel, computerReady,
+                if (showStreamingRow) runtime.streamingUsage else interruptedUsage(interrupted, vaultSnapshot.usageRecords),
+                surfaceAlpha, hudExpanded,
+                modifier = Modifier.layoutId(ChatPart.CONTEXT),
+                connectionNoticeVisible = showConnectionNotice,
+                detailLimit = if (room < 500) 122.dp else if (runtime.isRunning) 165.dp else 223.dp,
+                onExpand = { hudExpanded = true },
+                onClose = { hudExpanded = false },
+                onManage = { hudExpanded = false; onNavigateKeys() },
+                canCompact = !isStreaming && !activeSession.isReadOnly && activeSession.contextMessages.size > 4,
                 onCompact = {
-                    if (activeSession.messages.size <= 4) {
-                        Toast.makeText(context, localizedRes.getString(R.string.chat_compact_not_needed), Toast.LENGTH_SHORT).show()
-                    } else {
-                        scope.launch {
-                            val compacted = harness.compactSessionLocally(activeSession)
-                            vault.updateSession(activeSession.id) { compacted }
-                            Toast.makeText(context, localizedRes.getString(R.string.chat_compacted_toast), Toast.LENGTH_SHORT).show()
+                    hudExpanded = false
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            vault.updateSession(activeSession.id) { current ->
+                                if (current.remoteDeviceId != null || current.isReadOnly ||
+                                    current.messages != activeSession.messages) current else current.compactHistory()
+                            }
                         }
+                        if (saved) Toast.makeText(context, localizedRes.getString(R.string.chat_compacted_toast), Toast.LENGTH_SHORT).show()
                     }
                 },
             )
         }
 
+        if (room >= (if (runtime.isRunning) 500 else 370))
+            VersionSwitcher(vaultSnapshot, activeSession, vault::selectSession)
+        if (runtime.isRunning) {
+            Row(Modifier.layoutId(ChatPart.TASK).fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                val running = vaultSnapshot.sessions.firstOrNull { it.id == runtime.sessionId }
+                val phase = when {
+                    runtime.paused != null && running?.remoteDeviceId != null -> R.string.computer_paused
+                    runtime.paused != null -> R.string.task_paused
+                    runtime.awaitingHandoff -> R.string.phone_handoff_notice
+                    runtime.pendingApproval != null -> R.string.sessions_waiting
+                    else -> R.string.sessions_running
+                }
+                TextButton(modifier = Modifier.weight(1f), onClick = {
+                    if (isStreaming) jumpToLatest() else running?.let { vault.selectSession(it.id) }
+                }) {
+                    Text(tr(phase) + " · " + (running?.title ?: activeModelId), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TaskButtons(runtime, compact = !isStreaming || narrowHeader || short)
+            }
+        }
         // Animated error banner
         AnimatedVisibility(
             visible = activeErrorBanner != null,
@@ -786,8 +1117,11 @@ fun ChatWorkspaceScreen(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = {
-                            localError = null
-                            AgentExecutionManager.clearError()
+                            when {
+                                attachmentIssue != null -> attachmentIssue = null
+                                localError != null -> localError = null
+                                else -> AgentExecutionManager.clearError()
+                            }
                         }) {
                             Text(tr(R.string.action_close), color = scheme.onErrorContainer)
                         }
@@ -796,65 +1130,96 @@ fun ChatWorkspaceScreen(
             }
         }
 
-        // 3. Conversation Stream (Ghost-free LazyColumn + Subtle Vertical Fading Edge + Scroll-to-Bottom Pill)
-        Box(modifier = Modifier.weight(1f)) {
+        // Keep the history viewport free of floating controls, including the last visible copy action.
+        // Clipped message actions can extend beyond the list in the platform accessibility tree.
+        // Let fixed controls claim their full targets before the scrollable content does.
+        Box(modifier = Modifier.layoutId(ChatPart.HISTORY).zIndex(-1f).clipToBounds()) {
             if (activeSession.messages.isEmpty() && !showStreamingRow) {
-                EmptyMoonswellWelcome(
-                    boundCard = boundCard,
-                    identity = identity,
-                    vaultSnapshot = vaultSnapshot,
-                    widgetOption = prefs.layout.newSessionWidget,
-                    showQuickPrompts = prefs.layout.showQuickPrompts,
-                    isDarkTheme = isDarkTheme,
-                    surfaceAlpha = surfaceAlpha,
-                    onPickPrompt = { sendPrompt(it) },
-                    onGoAddKey = onNavigateKeys,
-                )
+                val greeting = when (identity) {
+                    ProviderVisualIdentity.OPENAI -> tr(R.string.chat_welcome_openai)
+                    ProviderVisualIdentity.ANTHROPIC -> tr(R.string.chat_welcome_anthropic)
+                    ProviderVisualIdentity.GEMINI -> tr(R.string.chat_welcome_default)
+                    ProviderVisualIdentity.DEEPSEEK -> tr(R.string.chat_welcome_deepseek)
+                    ProviderVisualIdentity.CUSTOM -> tr(R.string.chat_welcome_default)
+                }
+                val openConnections: () -> Unit = {
+                    if (devices.isNotEmpty() || vaultSnapshot.apiCards.isNotEmpty()) showModelPicker = true
+                    else onNavigateKeys()
+                }
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    when {
+                        maxHeight < 48.dp -> Unit
+                        maxHeight < 160.dp * density.fontScale.coerceIn(1f, 1.5f) -> {
+                            if (boundCard == null && !isComputer) {
+                                Button(onClick = openConnections, shape = MaterialTheme.shapes.medium) {
+                                    Text(tr(if (BuildConfig.COMPUTER_PREVIEW) R.string.computer_choose else R.string.action_add_key))
+                                }
+                            } else {
+                                Text(greeting, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium,
+                                    color = scheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        else -> EmptyMoonswellWelcome(
+                            greeting = greeting,
+                            boundCard = boundCard,
+                            computer = isComputer,
+                            vaultSnapshot = vaultSnapshot,
+                            widgetOption = prefs.layout.newSessionWidget,
+                            showQuickPrompts = prefs.layout.showQuickPrompts,
+                            capabilities = mentionCatalog,
+                            isDarkTheme = isDarkTheme,
+                            surfaceAlpha = surfaceAlpha,
+                            onPickPrompt = { sendPrompt(it) },
+                            onGoAddKey = openConnections,
+                        )
+                    }
+                }
             } else {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .clipToBounds()
                         .nestedScroll(userScrollInterceptor)
-                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                        .drawWithContent {
-                            drawContent()
-                            val edgePx = 14.dp.toPx()
-                            if (size.height > edgePx * 4f) {
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0f to Color.Transparent,
-                                        (edgePx / size.height) to Color.Black,
-                                        (1f - edgePx / size.height) to Color.Black,
-                                        1f to Color.Transparent,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                        },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                        .historyEdges(
+                            compact = short,
+                            background = if (prefs.visual.wallpaperPath.isBlank() &&
+                                (!prefs.theme.auroraBackdrop || identity == ProviderVisualIdentity.OPENAI)
+                            ) scheme.background else Color.Unspecified,
+                        ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = if (short) 5.dp else 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 16.dp),
                 ) {
                     items(activeSession.messages, key = { it.id }) { msg ->
                         ChatMessageRow(
                             message = msg,
+                            showMedia = hasGalleryPerm && msg.approvedMedia.isNotEmpty() &&
+                                vaultSnapshot.allowsCore(activeSession, "gallery_search_media"),
+                            onLongPress = { triggerHaptic(); actionMessage = msg },
+                            stepLimit = visibleSteps[msg.id] ?: 0,
+                            onChangeSteps = { showSteps(msg.id, it) },
                             identity = identity,
                             frostedAlpha = surfaceAlpha,
                             onCopy = { txt -> copyText(context, txt, localizedRes.getString(R.string.action_copied)) },
                             modifier = Modifier.animateItem(
-                                fadeInSpec = tween(160),
-                                placementSpec = spring(stiffness = 420f),
+                                fadeInSpec = if (reduceMotion) null else tween(160),
+                                placementSpec = if (reduceMotion) null else spring(stiffness = 420f),
                                 fadeOutSpec = null,
                             ),
                         )
                     }
                     if (showStreamingRow) {
-                        item(key = "streaming_turn") {
+                        item(key = runtime.pendingMessageId ?: "streaming_turn") {
                             StreamingAssistantRow(
                                 text = runtime.streamingText,
                                 thinking = runtime.streamingThinking,
                                 tools = runtime.streamingTools,
+                                stepLimit = visibleSteps[runtime.pendingMessageId.orEmpty()] ?: 0,
+                                onChangeSteps = { showSteps(runtime.pendingMessageId.orEmpty(), it) },
                                 pendingApproval = runtime.pendingApproval,
+                                awaitingHandoff = runtime.awaitingHandoff,
+                                paused = runtime.paused, connected = phoneUseConnected,
+                                reviewAccess = { phoneDisclosure = true },
                                 identity = identity,
                                 frostedAlpha = surfaceAlpha,
                                 onCopyCode = { txt -> copyText(context, txt, localizedRes.getString(R.string.action_copied)) },
@@ -872,51 +1237,43 @@ fun ChatWorkspaceScreen(
                             )
                         }
                     }
+                    if (interrupted != null && editing == null) {
+                        item(key = "interrupted_" + interrupted.id) {
+                            InterruptedTurnNotice(interrupted, isComputer, ::prepareRecoveryDraft)
+                        }
+                    }
                     // Anchor at the true bottom of the stream so tall messages always scroll cleanly to their last line
                     item(key = "bottom_anchor") {
                         Spacer(modifier = Modifier.height(1.dp))
                     }
                 }
 
-                // Floating spring Scroll-to-Bottom button when reading older history
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showScrollToBottom,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 10.dp),
-                    enter = fadeIn(tween(160)) + scaleIn(spring(stiffness = 500f), initialScale = 0.8f),
-                    exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.8f),
-                ) {
-                    Surface(
-                        modifier = Modifier.bouncyClickable(pressedScale = 0.90f) {
-                            triggerHaptic()
-                            autoFollowBottom = true
-                            scope.launch {
-                                val bottomIdx = activeSession.messages.size + if (showStreamingRow) 1 else 0
-                                if (bottomIdx > 0) listState.animateScrollToItem(bottomIdx)
-                            }
-                        },
-                        shape = CircleShape,
-                        color = scheme.surfaceContainerHighest.copy(alpha = 0.92f),
-                        contentColor = scheme.onSurface,
-                        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.5f)),
-                        shadowElevation = 4.dp,
-                    ) {
-                        Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.ArrowDownward, contentDescription = tr(R.string.chat_scroll_bottom), modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
             }
         }
 
-        // 4. Read-Only Sub-Session Status Footer OR Provider-faithful Floating Composer
+        undo?.takeUnless { isStreaming || editing != null || it.session.draft != currentDraft() }?.let { revision ->
+            Row(Modifier.layoutId(ChatPart.EDIT).fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(if (revision.session.draft.isEmpty) R.string.message_updated else R.string.message_recalled),
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = {
+                    if (vault.undoRevision(revision)) restoreDraft(revision.before?.draft ?: SessionDraft())
+                    undo = null
+                }) { Text(tr(R.string.message_undo)) }
+            }
+        }
+        editing?.let { edit ->
+            Box(Modifier.layoutId(ChatPart.EDIT)) {
+                EditStatus(edit.behavior, cancel = ::cancelEdit, change = { confirmEditMode = true })
+            }
+        }
+        // Composer and subtask status
         if (activeSession.isReadOnly) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .layoutId(ChatPart.INPUT)
                     .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = composerBottomMargin),
-                shape = RoundedCornerShape(22.dp),
+                shape = MaterialTheme.shapes.large,
                 color = scheme.secondaryContainer.copy(alpha = surfaceAlpha),
                 contentColor = scheme.onSecondaryContainer,
                 border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.3f)),
@@ -926,7 +1283,8 @@ fun ChatWorkspaceScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Icons.Rounded.SubdirectoryArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                    if (showScrollToBottom) LatestAction(stacked = false, onClick = ::jumpToLatest)
+                    else Icon(Icons.Rounded.SubdirectoryArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${tr(R.string.chat_readonly_sub)} · ${activeSession.subSessionStatus.localizedLabel()}",
@@ -946,7 +1304,7 @@ fun ChatWorkspaceScreen(
                                 vault.selectSession(parentId)
                             },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            shape = CircleShape,
+                            shape = MaterialTheme.shapes.medium,
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
@@ -956,11 +1314,7 @@ fun ChatWorkspaceScreen(
                 }
             }
         } else {
-            val composerCorner = when (identity) {
-                ProviderVisualIdentity.OPENAI -> 28.dp
-                ProviderVisualIdentity.ANTHROPIC -> 20.dp
-                else -> 26.dp
-            }
+            val composerCorner = prefs.theme.cornerStyle.composerRadius(short)
             val composerShape = RoundedCornerShape(composerCorner)
             val composerBg = when (identity) {
                 ProviderVisualIdentity.OPENAI -> scheme.surfaceContainerHigh.copy(alpha = if (frosted) 0.84f else 0.98f)
@@ -976,139 +1330,40 @@ fun ChatWorkspaceScreen(
                 else -> scheme.onPrimary
             }
 
-            // Floating @ Capability / Skill / Agents.md Autocomplete Menu above composer
-            AnimatedVisibility(
-                visible = showMentionPopup && filteredMentions.isNotEmpty(),
-                enter = fadeIn(tween(150)) + expandVertically(LocalMoonswellMotion.current.sizeSpring),
-                exit = fadeOut(tween(110)) + shrinkVertically(LocalMoonswellMotion.current.sizeSpring),
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = scheme.surfaceContainerHigh.copy(alpha = if (frosted) 0.94f else 0.99f),
-                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
-                    tonalElevation = 6.dp,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = tr(R.string.chat_mention_header),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = scheme.primary,
-                            )
-                            IconButton(
-                                onClick = {
-                                    manualMentionPickerOpen = false
-                                    if (trailingMentionQuery != null) {
-                                        inputText = MentionDirectiveParser.stripTrailingMentionToken(inputText)
-                                    }
-                                },
-                                modifier = Modifier.size(22.dp),
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = tr(R.string.action_close), tint = scheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
-                            }
-                        }
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 220.dp),
-                        ) {
-                            items(filteredMentions, key = { it.id }) { opt ->
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .bouncyClickable(pressedScale = 0.98f) {
-                                            triggerHaptic()
-                                            selectedMentions = selectedMentions + opt
-                                            if (trailingMentionQuery != null) {
-                                                val stripped = MentionDirectiveParser.stripTrailingMentionToken(inputText)
-                                                inputText = if (stripped.isNotBlank()) "$stripped " else ""
-                                            }
-                                            manualMentionPickerOpen = false
-                                        },
-                                    color = Color.Transparent,
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        val badgeBg = when (opt.kind) {
-                                            MentionKind.CAPABILITY -> scheme.primaryContainer
-                                            MentionKind.SKILL -> scheme.secondaryContainer
-                                            MentionKind.AGENT_DOC -> scheme.tertiaryContainer
-                                        }
-                                        val badgeFg = when (opt.kind) {
-                                            MentionKind.CAPABILITY -> scheme.onPrimaryContainer
-                                            MentionKind.SKILL -> scheme.onSecondaryContainer
-                                            MentionKind.AGENT_DOC -> scheme.onTertiaryContainer
-                                        }
-                                        Surface(shape = CircleShape, color = badgeBg) {
-                                            Text(
-                                                text = opt.tag,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = badgeFg,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                maxLines = 1,
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(opt.localizedTitle(), style = MaterialTheme.typography.labelLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(opt.localizedSubtitle(), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        if (opt.requiresAccessibility && !phoneUseConnected) {
-                                            TextButton(
-                                                onClick = { phoneDisclosure = true },
-                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                            ) {
-                                                Text(tr(R.string.chat_enable_now), style = MaterialTheme.typography.labelSmall, color = scheme.error)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+            MentionPicker(
+                open = showMentionPopup, useSheet = shortPicker, room = room,
+                options = mentionChoices.options, connected = phoneUseConnected, close = ::dismissMentions,
+                pick = { option ->
+                    if (showMentionPopup && mentionChoices.options.any { it.id == option.id }) {
+                        selectedMentionIds = selectedMentionIds + option.id
+                        inputText = mentionChoices.afterPick(inputText)
+                        dismissMentions()
                     }
-                }
-            }
+                },
+                enablePhone = { phoneDisclosure = true },
+            )
 
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = composerBottomMargin)
-                    .providerLivingBorder(active = isStreaming, cornerRadius = composerCorner, strokeWidth = 1.6.dp),
-                shape = composerShape,
-                color = composerBg,
-                contentColor = scheme.onSurface,
-                border = if (!isStreaming) {
-                    BorderStroke(
-                        width = if (composerFocused) 1.2.dp else 1.dp,
-                        color = if (composerFocused) scheme.primary.copy(alpha = 0.65f) else scheme.outlineVariant.copy(alpha = 0.55f),
-                    )
-                } else null,
-                tonalElevation = if (identity == ProviderVisualIdentity.OPENAI) 0.dp else 2.dp,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 7.dp),
-                ) {
+            val inlineTools = short && window.chatWidth >= 442
+            val stacked = !inlineTools && !keyboardOnly
+            // Keep two non-overlapping 48 dp hit rows. Paint a tighter surface behind them,
+            // independently of the editable and toolbar touch bounds.
+            Box(Modifier.layoutId(ChatPart.INPUT).fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = composerBottomMargin)) {
+                Surface(
+                    modifier = Modifier.matchParentSize()
+                        .padding(vertical = if (stacked) 4.dp else 0.dp)
+                        .providerLivingBorder(active = isStreaming, cornerRadius = composerCorner, strokeWidth = 1.3.dp),
+                    shape = composerShape,
+                    color = composerBg,
+                    border = if (isStreaming) null else BorderStroke(
+                        1.dp, if (composerFocused) scheme.primary.copy(alpha = .6f) else scheme.outlineVariant.copy(alpha = .58f),
+                    ),
+                    tonalElevation = if (identity == ProviderVisualIdentity.OPENAI) 0.dp else 1.dp,
+                ) {}
+                Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp)
+                    .padding(top = if (pendingAttachments.isNotEmpty() || importingAttachment ||
+                        selectedMentions.isNotEmpty()) 8.dp else 0.dp)) {
                     // Pending Attachments Preview Strip (Images / PDFs / Text & Code files)
-                    if (pendingAttachments.isNotEmpty() || importingAttachment) {
+                    if ((pendingAttachments.isNotEmpty() || importingAttachment) && (!keyboardOnly || room >= 214)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1121,14 +1376,14 @@ fun ChatWorkspaceScreen(
                                 PendingAttachmentChip(
                                     attachment = att,
                                     onRemove = {
-                                        triggerHaptic()
                                         pendingAttachments = pendingAttachments.filterNot { it.id == att.id }
+                                        attachmentIssue = null
                                     },
                                 )
                             }
                             if (importingAttachment) {
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = MaterialTheme.shapes.small,
                                     color = scheme.surfaceContainerHighest,
                                 ) {
                                     Text(
@@ -1143,7 +1398,7 @@ fun ChatWorkspaceScreen(
                     }
 
                     // Active Selected @ Mention Chips
-                    if (selectedMentions.isNotEmpty()) {
+                    if (selectedMentions.isNotEmpty() && (!keyboardOnly || room >= 240)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1154,15 +1409,16 @@ fun ChatWorkspaceScreen(
                         ) {
                             selectedMentions.forEach { chip ->
                                 Surface(
-                                    shape = CircleShape,
+                                    shape = MaterialTheme.shapes.small,
                                     color = scheme.primaryContainer,
                                     contentColor = scheme.onPrimaryContainer,
                                 ) {
                                     Row(
                                         modifier = Modifier
-                                            .bouncyClickable(pressedScale = 0.95f) {
-                                                selectedMentions = selectedMentions.filterNot { it.id == chip.id }
+                                            .bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.95f) {
+                                                selectedMentionIds = selectedMentionIds - chip.id
                                             }
+                                            .heightIn(min = 48.dp)
                                             .padding(start = 9.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1175,15 +1431,38 @@ fun ChatWorkspaceScreen(
                         }
                     }
 
+                    val tools: @Composable () -> Unit = {
+                        ComposerTools(
+                            stacked = stacked,
+                            attachments = pendingAttachments.size,
+                            hasTools = mentionCatalog.isNotEmpty(),
+                            canPick = mentionChoices.options.isNotEmpty(),
+                            picking = showMentionPopup || selectedMentions.isNotEmpty(),
+                            level = if (activeTiers.isEmpty()) ThinkingLevel.AUTO else ThinkingTierCatalog.toLegacyLevel(
+                                activeThinkingTier, activeTiers.indexOf(activeThinkingTier), activeTiers.size),
+                            tier = if (activeTiers.isEmpty()) null else activeThinkingTier.localizedLabel(),
+                            attach = { if (!importingAttachment) showAttachmentSheet = true },
+                            pick = {
+                                if (showMentionPopup) dismissMentions() else {
+                                    if (keyboardOnly || shortPicker) keyboard?.hide()
+                                    manualMentionPickerOpen = true
+                                }
+                            },
+                            thinking = { showThinkingSheet = true },
+                            latest = if (stacked && showScrollToBottom) ::jumpToLatest else null,
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Bottom,
+                        verticalAlignment = if (inlineTools) Alignment.CenterVertically else Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        if (inlineTools) Box(Modifier.width(158.dp)) { tools() }
                         Column(modifier = Modifier.weight(1f)) {
                             val fieldTextStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface)
                             val placeholderText = when {
-                                boundCard == null -> tr(R.string.action_add_key)
+                                isComputer && !computerReady -> tr(R.string.chat_remote_draft)
+                                !isComputer && boundCard == null -> tr(R.string.computer_choose)
                                 pendingAttachments.isNotEmpty() -> tr(R.string.chat_input_with_attachment)
                                 else -> tr(R.string.chat_input_placeholder)
                             }
@@ -1192,14 +1471,15 @@ fun ChatWorkspaceScreen(
                                 onValueChange = { inputText = it },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 4.dp, top = 6.dp, bottom = 8.dp)
+                                    .padding(start = 9.dp)
+                                    .focusRequester(composerFocus)
                                     .onFocusChanged { composerFocused = it.isFocused },
                                 textStyle = fieldTextStyle,
                                 cursorBrush = SolidColor(scheme.primary),
-                                maxLines = 5,
+                                maxLines = if (keyboardOnly) 1 else if (short || room < 370) 2 else 5,
                                 decorationBox = { innerTextField ->
                                     Box(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp, bottom = 4.dp),
                                         contentAlignment = Alignment.CenterStart,
                                     ) {
                                         if (inputText.isEmpty()) {
@@ -1217,283 +1497,52 @@ fun ChatWorkspaceScreen(
                                 },
                             )
 
-                            // Compact bottom-left utility pills: Attachment + @ Capability + Thinking Level
-                            Row(
-                                modifier = Modifier.padding(bottom = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Surface(
-                                    modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                        triggerHaptic()
-                                        showAttachmentSheet = true
-                                    },
-                                    shape = CircleShape,
-                                    color = if (pendingAttachments.isNotEmpty()) {
-                                        scheme.primaryContainer
-                                    } else {
-                                        scheme.surfaceContainerHigh
-                                    },
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AttachFile,
-                                            contentDescription = tr(R.string.chat_attach_sheet_title),
-                                            tint = if (pendingAttachments.isNotEmpty()) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Text(
-                                            text = if (pendingAttachments.isNotEmpty()) "${tr(R.string.chat_chip_attach)}·${pendingAttachments.size}" else tr(R.string.chat_chip_attach),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (pendingAttachments.isNotEmpty()) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                        triggerHaptic()
-                                        manualMentionPickerOpen = !manualMentionPickerOpen
-                                    },
-                                    shape = CircleShape,
-                                    color = if (showMentionPopup || selectedMentions.isNotEmpty()) {
-                                        scheme.primaryContainer
-                                    } else {
-                                        scheme.surfaceContainerHigh
-                                    },
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AlternateEmail,
-                                            contentDescription = tr(R.string.chat_chip_mention),
-                                            tint = if (showMentionPopup || selectedMentions.isNotEmpty()) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Text(
-                                            text = tr(R.string.chat_chip_mention),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (showMentionPopup || selectedMentions.isNotEmpty()) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                }
-
-                                val thinkLvl = activeSession.thinkingLevel
-                                val thinkAccent = when (thinkLvl) {
-                                    ThinkingLevel.OFF, ThinkingLevel.AUTO -> scheme.onSurfaceVariant
-                                    ThinkingLevel.LOW -> scheme.primary
-                                    ThinkingLevel.MEDIUM -> lerp(scheme.primary, scheme.tertiary, 0.35f)
-                                    ThinkingLevel.HIGH -> lerp(scheme.primary, scheme.tertiary, 0.65f)
-                                }
-                                val thinkBg = when (thinkLvl) {
-                                    ThinkingLevel.OFF, ThinkingLevel.AUTO -> scheme.surfaceContainerHigh
-                                    ThinkingLevel.LOW -> scheme.primaryContainer.copy(alpha = 0.52f)
-                                    ThinkingLevel.MEDIUM -> scheme.primaryContainer.copy(alpha = 0.75f)
-                                    ThinkingLevel.HIGH -> scheme.primaryContainer
-                                }
-                                Surface(
-                                    modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                        triggerHaptic()
-                                        showThinkingSheet = true
-                                    },
-                                    shape = CircleShape,
-                                    color = thinkBg,
-                                    border = when (thinkLvl) {
-                                        ThinkingLevel.MEDIUM -> BorderStroke(0.9.dp, scheme.primary.copy(alpha = 0.35f))
-                                        ThinkingLevel.HIGH -> BorderStroke(1.1.dp, thinkAccent.copy(alpha = 0.65f))
-                                        else -> null
-                                    },
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = if (thinkLvl == ThinkingLevel.HIGH) Icons.Rounded.AutoAwesome else Icons.Rounded.Psychology,
-                                            contentDescription = tr(R.string.chat_thinking_sheet_title),
-                                            tint = if (thinkLvl == ThinkingLevel.HIGH) scheme.onPrimaryContainer else thinkAccent,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Text(
-                                            text = "${tr(R.string.chat_chip_thinking)}·${activeThinkingTier.localizedLabel()}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (thinkLvl == ThinkingLevel.HIGH) scheme.onPrimaryContainer else thinkAccent,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                }
-                            }
+                            if (stacked) tools()
                         }
 
-                        AnimatedContent(
-                            targetState = isAnyRunning,
-                            transitionSpec = {
-                                (scaleIn(spring(stiffness = 550f), initialScale = 0.75f) + fadeIn(tween(130))) togetherWith
-                                    (scaleOut(tween(110), targetScale = 0.75f) + fadeOut(tween(110)))
-                            },
-                            label = "sendStopMorph",
-                        ) { running ->
-                            if (running) {
-                                FilledIconButton(
-                                    onClick = {
-                                        triggerHaptic()
-                                        AgentExecutionManager.stopActiveTurn(
-                                            context = context,
-                                            interruptReason = localizedRes.getString(R.string.chat_user_stopped_reason),
-                                        )
-                                    },
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = scheme.errorContainer,
-                                        contentColor = scheme.onErrorContainer,
-                                    ),
-                                    modifier = Modifier.size(38.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Stop, contentDescription = tr(R.string.chat_stop), modifier = Modifier.size(19.dp))
-                                }
-                            } else {
-                                FilledIconButton(
-                                    onClick = { sendPrompt(inputText) },
-                                    enabled = (inputText.isNotBlank() || selectedMentions.isNotEmpty() || pendingAttachments.isNotEmpty()) && boundCard != null && !importingAttachment,
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = sendBg,
-                                        contentColor = sendFg,
-                                    ),
-                                    modifier = Modifier.size(38.dp),
-                                ) {
-                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = tr(R.string.chat_send), modifier = Modifier.size(20.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Upload Attachment Chooser Modal Bottom Sheet (Bug 1 Fix: IntrinsicSize.Max + fillMaxHeight for pixel-aligned equal cards!)
-    if (showAttachmentSheet) {
-        MoonswellBottomSheet(onDismissRequest = { showAttachmentSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(tr(R.string.chat_attach_sheet_title), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
-                Text(
-                    text = tr(R.string.chat_attach_sheet_desc),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .bouncyClickable(pressedScale = 0.96f) {
+                        if (!stacked && showScrollToBottom) LatestAction(stacked = false, onClick = ::jumpToLatest)
+                        ComposerSubmit(
+                            running = isStreaming,
+                            canSend = (inputText.isNotBlank() || selectedMentions.isNotEmpty() || pendingAttachments.isNotEmpty()) &&
+                                (boundCard != null || computerReady) && !importingAttachment && !isAnyRunning,
+                            stacked = stacked, background = sendBg, foreground = sendFg,
+                            send = { sendPrompt(inputText) },
+                            stop = {
                                 triggerHaptic()
-                                showAttachmentSheet = false
-                                photoAttachmentLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                AgentExecutionManager.stopActiveTurn(
+                                    context = context,
+                                    interruptReason = localizedRes.getString(R.string.chat_user_stopped_reason),
                                 )
                             },
-                        shape = RoundedCornerShape(18.dp),
-                        color = scheme.primaryContainer.copy(alpha = 0.72f),
-                        contentColor = scheme.onPrimaryContainer,
-                        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.25f)),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 14.dp, vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-                        ) {
-                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(28.dp))
-                            Text(
-                                text = tr(R.string.chat_attach_photos_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = tr(R.string.chat_attach_photos_sub),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .bouncyClickable(pressedScale = 0.96f) {
-                                triggerHaptic()
-                                showAttachmentSheet = false
-                                fileAttachmentLauncher.launch(arrayOf("*/*"))
-                            },
-                        shape = RoundedCornerShape(18.dp),
-                        color = scheme.secondaryContainer.copy(alpha = 0.78f),
-                        contentColor = scheme.onSecondaryContainer,
-                        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 14.dp, vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null, modifier = Modifier.size(28.dp))
-                            Text(
-                                text = tr(R.string.chat_attach_files_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = tr(R.string.chat_attach_files_sub),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSecondaryContainer.copy(alpha = 0.78f),
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
             }
         }
     }
 
-    // Thinking / Reasoning Effort Level V2 Liquid Glass Slider + Thumb Style & Custom Tier Editor
+    }
+
+    if (showAttachmentSheet) {
+        AttachmentPicker(
+            onDismiss = { showAttachmentSheet = false },
+            onPhotos = {
+                showAttachmentSheet = false
+                photoAttachmentLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onFiles = {
+                showAttachmentSheet = false
+                fileAttachmentLauncher.launch(arrayOf("*/*"))
+            },
+        )
+    }
+
     if (showThinkingSheet) {
-        var showTierEditor by remember { mutableStateOf(false) }
+        val editable = !isComputer && activeTiers.isNotEmpty() && !activeSession.isReadOnly
+        val configured = remember(activeThinkingProfileKey, activeModelId, customTiersMap) {
+            ThinkingTierCatalog.configuredTiers(boundCard?.provider, activeModelId, customTiersMap)
+        }
+        var showTierEditor by remember(activeSession.id, activeModelId) { mutableStateOf(false) }
         var newTierLabel by remember { mutableStateOf("") }
         var newTierWire by remember { mutableStateOf("") }
 
@@ -1505,25 +1554,13 @@ fun ChatWorkspaceScreen(
                     .padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(tr(R.string.chat_thinking_sheet_title), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
-                        Text(
-                            text = tr(R.string.chat_thinking_sheet_desc),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                Text(tr(R.string.exec_title), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
 
                 ThinkingLevelSlider(
                     tiers = activeTiers,
                     selectedTier = activeThinkingTier,
                     thumbStyle = prefs.visual.thinkingThumbStyle,
+                    style = prefs.visual.thinkingStyle,
                     onSelectTier = { tier, idx ->
                         val legacy = ThinkingTierCatalog.toLegacyLevel(tier, idx, activeTiers.size)
                         vault.updateSession(activeSession.id) {
@@ -1533,79 +1570,26 @@ fun ChatWorkspaceScreen(
                     compact = false,
                 )
 
-                // Quick Thumb Body Style Toggle (Lunar Phase vs Solid Orb) + Customize Tiers Toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThinkingThumbStyle.entries.forEach { style ->
-                        val sel = prefs.visual.thinkingThumbStyle == style
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .bouncyClickable(pressedScale = 0.95f) {
-                                    triggerHaptic()
-                                    onUpdateVisual { it.copy(thinkingThumbStyle = style) }
-                                },
-                            shape = CircleShape,
-                            color = if (sel) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                            contentColor = if (sel) scheme.onPrimaryContainer else scheme.onSurface,
-                            border = BorderStroke(
-                                if (sel) 1.3.dp else 1.dp,
-                                if (sel) scheme.primary else scheme.outlineVariant.copy(alpha = 0.35f),
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = if (style == ThinkingThumbStyle.LUNAR_PHASE) Icons.Rounded.DarkMode else Icons.Rounded.Circle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = style.localizedLabel(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.bouncyClickable(pressedScale = 0.95f) {
-                            triggerHaptic()
-                            showTierEditor = !showTierEditor
-                        },
-                        shape = CircleShape,
-                        color = if (showTierEditor) scheme.secondaryContainer else scheme.surfaceContainerHigh,
-                        contentColor = if (showTierEditor) scheme.onSecondaryContainer else scheme.onSurface,
-                        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Text(
-                                text = tr(R.string.thinking_customize_tiers),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        }
+                ExecutionEntry(activeSession, isStreaming) { value ->
+                    vault.updateSession(activeSession.id) { it.copy(execution = value) }
+                }
+                SliderStyleLink(prefs.visual.thinkingStyle) {
+                    showThinkingSheet = false
+                    onOpenAppearance()
+                }
+                if (editable) {
+                    TextButton(onClick = { triggerHaptic(); showTierEditor = !showTierEditor }) {
+                        Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr(R.string.thinking_customize_tiers))
                     }
                 }
 
                 // Inline Dynamic Tier Customization Panel (Add / Delete / Reset per Model Profile)
-                AnimatedVisibility(visible = showTierEditor) {
+                AnimatedVisibility(visible = editable && showTierEditor) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = scheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.38f)),
                     ) {
@@ -1613,13 +1597,9 @@ fun ChatWorkspaceScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            HeadingActions {
                                 Text(
-                                    text = "${tr(R.string.thinking_customize_tiers)} (${activeTiers.size}/8)",
+                                    text = "${tr(R.string.thinking_customize_tiers)} (${configured.size}/8)",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = scheme.onSurface,
                                 )
@@ -1641,14 +1621,14 @@ fun ChatWorkspaceScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                activeTiers.forEachIndexed { idx, tier ->
+                                configured.forEachIndexed { idx, tier ->
                                     Surface(
-                                        shape = CircleShape,
+                                        shape = MaterialTheme.shapes.small,
                                         color = scheme.surfaceContainerHigh,
                                         border = BorderStroke(0.8.dp, scheme.outlineVariant.copy(alpha = 0.4f)),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(start = 10.dp, end = if (activeTiers.size > 2) 4.dp else 10.dp, top = 4.dp, bottom = 4.dp),
+                                            modifier = Modifier.padding(start = 10.dp, end = if (configured.size > 2) 4.dp else 10.dp, top = 4.dp, bottom = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
@@ -1657,7 +1637,7 @@ fun ChatWorkspaceScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = scheme.onSurface,
                                             )
-                                            if (activeTiers.size > 2) {
+                                            if (configured.size > 2) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Close,
                                                     contentDescription = tr(R.string.action_delete),
@@ -1665,9 +1645,8 @@ fun ChatWorkspaceScreen(
                                                     modifier = Modifier
                                                         .size(16.dp)
                                                         .clip(CircleShape)
-                                                        .bouncyClickable {
-                                                            triggerHaptic()
-                                                            val nextList = activeTiers.toMutableList().apply { removeAt(idx) }
+                                                        .bouncyClickable(focusShape = CircleShape) {
+                                                            val nextList = configured.toMutableList().apply { removeAt(idx) }
                                                             val nextMap = customTiersMap.toMutableMap().apply { put(activeThinkingProfileKey, nextList) }
                                                             onUpdateWorkspace {
                                                                 it.copy(customThinkingTiersJson = ThinkingTierCatalog.encodeCustomMap(nextMap))
@@ -1681,7 +1660,13 @@ fun ChatWorkspaceScreen(
                                 }
                             }
 
-                            if (activeTiers.size < 8) {
+                            if (configured.size < 8) {
+                                val wireInput = newTierWire.trim().ifBlank { newTierLabel.trim().lowercase() }
+                                val choices = configured + ThinkingTier("candidate", "candidate", wireInput)
+                                val accepted = wireInput.matches(Regex("[A-Za-z0-9_:-]{1,40}")) &&
+                                    configured.none { it.wireValue.equals(wireInput, true) } &&
+                                    com.moonswell.app.data.ThinkingParameters.supported(boundCard?.provider, activeModelId, choices)
+                                        .any { it.id == "candidate" }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1689,7 +1674,7 @@ fun ChatWorkspaceScreen(
                                 ) {
                                     OutlinedTextField(
                                         value = newTierLabel,
-                                        onValueChange = { newTierLabel = it },
+                                        onValueChange = { newTierLabel = it.take(80) },
                                         modifier = Modifier.weight(1f),
                                         placeholder = { Text(tr(R.string.thinking_tier_label_hint), style = MaterialTheme.typography.labelSmall) },
                                         singleLine = true,
@@ -1698,7 +1683,7 @@ fun ChatWorkspaceScreen(
                                     )
                                     OutlinedTextField(
                                         value = newTierWire,
-                                        onValueChange = { newTierWire = it },
+                                        onValueChange = { newTierWire = it.take(40) },
                                         modifier = Modifier.weight(1.25f),
                                         placeholder = { Text(tr(R.string.thinking_tier_wire_hint), style = MaterialTheme.typography.labelSmall) },
                                         singleLine = true,
@@ -1706,11 +1691,13 @@ fun ChatWorkspaceScreen(
                                         shape = MaterialTheme.shapes.medium,
                                     )
                                 }
+                                if (wireInput.isNotBlank() && !accepted) Text(tr(R.string.slider_duplicate),
+                                    style = MaterialTheme.typography.bodySmall, color = scheme.error)
                                 FilledTonalButton(
                                     onClick = {
                                         val lbl = newTierLabel.trim()
-                                        val wire = newTierWire.trim().ifBlank { lbl.lowercase() }
-                                        if (lbl.isNotEmpty() && activeTiers.size < 8) {
+                                        val wire = wireInput
+                                        if (lbl.isNotEmpty() && accepted && configured.size < 8) {
                                             triggerHaptic()
                                             val added = ThinkingTier(
                                                 id = "custom_${System.currentTimeMillis() % 100000}",
@@ -1718,7 +1705,7 @@ fun ChatWorkspaceScreen(
                                                 wireValue = wire,
                                                 description = wire,
                                             )
-                                            val nextList = activeTiers + added
+                                            val nextList = configured + added
                                             val nextMap = customTiersMap.toMutableMap().apply { put(activeThinkingProfileKey, nextList) }
                                             onUpdateWorkspace {
                                                 it.copy(customThinkingTiersJson = ThinkingTierCatalog.encodeCustomMap(nextMap))
@@ -1727,7 +1714,7 @@ fun ChatWorkspaceScreen(
                                             newTierWire = ""
                                         }
                                     },
-                                    enabled = newTierLabel.isNotBlank(),
+                                    enabled = newTierLabel.isNotBlank() && accepted,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = MaterialTheme.shapes.medium,
                                 ) {
@@ -1742,7 +1729,7 @@ fun ChatWorkspaceScreen(
 
                 Button(
                     onClick = { showThinkingSheet = false },
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(tr(R.string.action_done))
@@ -1754,618 +1741,54 @@ fun ChatWorkspaceScreen(
 
     // Structured Searchable Model Picker Modal Bottom Sheet
     if (showModelPicker) {
-        var modelQuery by remember { mutableStateOf("") }
-        MoonswellBottomSheet(onDismissRequest = { showModelPicker = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    ) {
-                        ProviderBrandLogo(provider = boundCard?.provider, size = 21.dp)
-                        Column {
-                            Text(
-                                text = boundCard?.label ?: tr(R.string.chat_select_model),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = scheme.onSurface,
-                            )
-                            if (boundCard != null) {
-                                Text(
-                                    text = "${boundCard.availableModels.size} · ${boundCard.keyHint}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
-                                )
-                            }
+        val prices by pricingRepo.catalog.collectAsStateWithLifecycle()
+        val modelDevices = if (BuildConfig.COMPUTER_PREVIEW) devices else emptyList()
+        LaunchedEffect(Unit) { computers.refreshDue() }
+        MoonswellBottomSheet(onDismissRequest = ::dismissModelPicker) {
+            SourceModels(
+                vaultSnapshot.apiCards, modelDevices, activeSession.takeIf { newChatGroup == null }, prices,
+                header = {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr(R.string.chat_select_model),Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
+                        TextButton(onClick = { dismissModelPicker(); onNavigateKeys() }) {
+                            Text(tr(if (BuildConfig.COMPUTER_PREVIEW) R.string.computer_manage else R.string.action_manage_keys))
                         }
                     }
-                    TextButton(onClick = {
-                        showModelPicker = false
-                        onNavigateKeys()
-                    }) {
-                        Text(tr(R.string.action_manage_keys))
+                    if (newChatGroup == null && (activeSession.messages.isNotEmpty() || !currentDraft().isEmpty) &&
+                        (vaultSnapshot.apiCards.size + modelDevices.size > 1 || boundCard == null && !isComputer)) {
+                        Text(tr(R.string.computer_history),style = MaterialTheme.typography.bodySmall)
                     }
-                }
-
-                // Inline V2 Liquid Glass Thinking Slider right inside Model Picker!
-                ThinkingLevelSlider(
-                    tiers = activeTiers,
-                    selectedTier = activeThinkingTier,
-                    thumbStyle = prefs.visual.thinkingThumbStyle,
-                    onSelectTier = { tier, idx ->
-                        val legacy = ThinkingTierCatalog.toLegacyLevel(tier, idx, activeTiers.size)
-                        vault.updateSession(activeSession.id) {
-                            it.copy(thinkingLevel = legacy, thinkingTierWire = tier.wireValue)
-                        }
-                    },
-                    compact = true,
-                )
-
-                if (boundCard == null) {
-                    Button(
-                        onClick = {
-                            showModelPicker = false
-                            onNavigateKeys()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(tr(R.string.action_add_key))
-                    }
-                } else {
-                    if (boundCard.availableModels.size > 5) {
-                        OutlinedTextField(
-                            value = modelQuery,
-                            onValueChange = { modelQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(tr(R.string.chat_search_models)) },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                            singleLine = true,
-                            shape = CircleShape,
-                        )
-                    }
-
-                    val filteredModels = remember(boundCard.availableModels, modelQuery) {
-                        val q = modelQuery.trim().lowercase()
-                        if (q.isEmpty()) boundCard.availableModels
-                        else boundCard.availableModels.filter { it.lowercase().contains(q) }
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        items(filteredModels, key = { it }) { mId ->
-                            val selected = activeModelId == mId
-                            val pricing = pricingRepo.lookup(mId)
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .bouncyClickable(pressedScale = 0.98f) {
-                                        vault.selectActiveCard(boundCard.id, mId)
-                                        vault.updateSession(activeSession.id) { s ->
-                                            s.copy(boundCardId = boundCard.id, boundModelId = mId)
-                                        }
-                                        showModelPicker = false
-                                    },
-                                shape = MaterialTheme.shapes.medium,
-                                color = if (selected) scheme.primaryContainer.copy(alpha = 0.72f) else scheme.surfaceContainerLow,
-                                contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-                                border = BorderStroke(
-                                    if (selected) 1.2.dp else 1.dp,
-                                    if (selected) scheme.primary.copy(alpha = 0.65f) else scheme.outlineVariant.copy(alpha = 0.35f),
-                                ),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = mId,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (pricing != null) {
-                                            Text(
-                                                text = tr(
-                                                    R.string.chat_model_meta_pricing,
-                                                    TokenEstimator.formatCompactCount(pricing.contextWindow),
-                                                    pricing.inputPerMillion.toString(),
-                                                    pricing.outputPerMillion.toString(),
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (selected) {
-                                                    scheme.onPrimaryContainer.copy(alpha = 0.78f)
-                                                } else {
-                                                    scheme.onSurfaceVariant
-                                                },
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CheckCircle,
-                                            contentDescription = tr(R.string.chat_selected_cd),
-                                            tint = scheme.primary,
-                                            modifier = Modifier.size(19.dp),
-                                        )
-                                    }
+                    if (newChatGroup == null && activeTiers.size >= 2 && !activeSession.isReadOnly) {
+                        ThinkingLevelSlider(tiers = activeTiers, selectedTier = activeThinkingTier,
+                            thumbStyle = prefs.visual.thinkingThumbStyle, style = prefs.visual.thinkingStyle,
+                            onSelectTier = { tier, index ->
+                                vault.updateSession(activeSession.id) {
+                                    it.copy(thinkingLevel = ThinkingTierCatalog.toLegacyLevel(tier,index,activeTiers.size),
+                                        thinkingTierWire = tier.wireValue)
                                 }
-                            }
+                            },compact = true)
+                    }
+                    if (vaultSnapshot.apiCards.isEmpty() && modelDevices.isEmpty()) {
+                        Button(shape = MaterialTheme.shapes.medium, onClick = { dismissModelPicker(); onNavigateKeys() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                            Text(tr(if (BuildConfig.COMPUTER_PREVIEW) R.string.computer_title else R.string.action_add_key))
                         }
                     }
-
-                    if (vaultSnapshot.apiCards.size > 1) {
-                        OutlinedButton(
-                            onClick = {
-                                showModelPicker = false
-                                showSessionManager = true
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(tr(R.string.chat_new_session_switch_key))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-    }
-
-    // SHEET A: Modern Dedicated Session Manager (Search + Groups/Tags + Pinning + Sub-Session Tree + Instant Delete)
-    if (showSessionManager) {
-        var sessionSearch by remember { mutableStateOf("") }
-        var selectedFilter by remember { mutableStateOf("ALL") } // ALL, PINNED, SUB, or group/tag name
-        var showQuickCreate by remember { mutableStateOf(false) }
-        var newCardId by remember(boundCard?.id) {
-            mutableStateOf(boundCard?.id ?: vaultSnapshot.apiCards.firstOrNull()?.id)
-        }
-        var newPermTemplate by remember(prefs.layout.defaultPermissionTemplate) {
-            mutableStateOf(prefs.layout.defaultPermissionTemplate)
-        }
-        LaunchedEffect(showQuickCreate, prefs.layout.defaultPermissionTemplate) {
-            if (showQuickCreate) {
-                newPermTemplate = prefs.layout.defaultPermissionTemplate
-            }
-        }
-        var newGroupInput by remember { mutableStateOf("") }
-
-        val dynamicBuckets = remember(vaultSnapshot.sessions) {
-            buildSet {
-                vaultSnapshot.sessions.forEach { s ->
-                    if (s.groupName.isNotBlank()) add(s.groupName)
-                    s.tags.filter { it != "子会话" }.forEach { add("#$it") }
-                }
-            }.toList().sorted()
-        }
-
-        val orderedSessions = remember(vaultSnapshot.sessions, sessionSearch, selectedFilter) {
-            val q = sessionSearch.trim().lowercase()
-            val all = vaultSnapshot.sessions
-            val matching = all.filter { s ->
-                val filterOk = when {
-                    selectedFilter == "ALL" -> true
-                    selectedFilter == "PINNED" -> s.isPinned
-                    selectedFilter == "SUB" -> s.isSubSession
-                    selectedFilter.startsWith("#") -> {
-                        val tagTarget = selectedFilter.removePrefix("#")
-                        s.tags.any { it.equals(tagTarget, ignoreCase = true) }
-                    }
-                    else -> s.groupName.equals(selectedFilter, ignoreCase = true)
-                }
-                val qOk = q.isEmpty() ||
-                    s.title.lowercase().contains(q) ||
-                    s.groupName.lowercase().contains(q) ||
-                    s.tags.any { it.lowercase().contains(q) }
-                filterOk && qOk
-            }
-            // Keep pinned first; place child sub-sessions right under their parent when in ALL view
-            if (selectedFilter == "SUB") {
-                matching.sortedByDescending { it.updatedAtMs }
-            } else {
-                val parents = matching.filterNot { it.isSubSession }
-                    .sortedWith(compareByDescending<ChatSession> { it.isPinned }.thenByDescending { it.updatedAtMs })
-                val childrenByParent = matching.filter { it.isSubSession }.groupBy { it.parentSessionId }
-                val out = mutableListOf<ChatSession>()
-                val usedChildIds = mutableSetOf<String>()
-                parents.forEach { p ->
-                    out.add(p)
-                    childrenByParent[p.id]?.sortedByDescending { it.updatedAtMs }?.forEach { c ->
-                        out.add(c)
-                        usedChildIds.add(c.id)
-                    }
-                }
-                matching.filter { it.isSubSession && it.id !in usedChildIds }.forEach { out.add(it) }
-                out
-            }
-        }
-
-        MoonswellBottomSheet(onDismissRequest = { showSessionManager = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // Header: Title + Compact "+ New" trigger
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = tr(R.string.session_mgr_title, vaultSnapshot.sessions.size),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = scheme.onSurface,
-                    )
-                    Button(
-                        onClick = {
-                            triggerHaptic()
-                            showQuickCreate = !showQuickCreate
-                        },
-                        enabled = !isAnyRunning,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        shape = CircleShape,
-                    ) {
-                        Icon(if (showQuickCreate) Icons.Rounded.Close else Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(tr(if (showQuickCreate) R.string.session_collapse else R.string.chat_new_session), style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-
-                // Collapsible Inline New Session Creator (keeps session list visible on first screen!)
-                AnimatedVisibility(visible = showQuickCreate) {
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = scheme.surfaceContainer,
-                        contentColor = scheme.onSurface,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (vaultSnapshot.apiCards.isEmpty()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        showSessionManager = false
-                                        onNavigateKeys()
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(tr(R.string.session_add_key_first))
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                ) {
-                                    vaultSnapshot.apiCards.forEach { card ->
-                                        val sel = card.id == newCardId
-                                        Surface(
-                                            modifier = Modifier.bouncyClickable(pressedScale = 0.95f) { newCardId = card.id },
-                                            shape = CircleShape,
-                                            color = if (sel) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                                            contentColor = if (sel) scheme.onPrimaryContainer else scheme.onSurface,
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                            ) {
-                                                ProviderBrandLogo(
-                                                    provider = card.provider,
-                                                    size = 14.dp,
-                                                    openAiTint = if (sel) scheme.onPrimaryContainer else scheme.onSurface,
-                                                )
-                                                Text(card.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                PermissionTemplate.entries.forEach { tmpl ->
-                                    val sel = newPermTemplate == tmpl
-                                    Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .bouncyClickable(pressedScale = 0.95f) { newPermTemplate = tmpl },
-                                        shape = MaterialTheme.shapes.medium,
-                                        color = if (sel) scheme.primary else scheme.surfaceContainerLow,
-                                        contentColor = if (sel) scheme.onPrimary else scheme.onSurface,
-                                    ) {
-                                        Text(
-                                            text = tmpl.localizedLabel(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (sel) scheme.onPrimary else scheme.onSurface,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OutlinedTextField(
-                                    value = newGroupInput,
-                                    onValueChange = { newGroupInput = it },
-                                    placeholder = { Text(tr(R.string.session_group_hint), style = MaterialTheme.typography.labelSmall) },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.weight(1f),
-                                    shape = MaterialTheme.shapes.medium,
-                                )
-                                Button(
-                                    onClick = {
-                                        if (!isAnyRunning) {
-                                            triggerHaptic()
-                                            val chosen = vaultSnapshot.apiCards.firstOrNull { it.id == newCardId }
-                                            vault.createNewSession(
-                                                boundCardId = chosen?.id,
-                                                boundModelId = chosen?.selectedModelId,
-                                                permissionTemplate = newPermTemplate,
-                                                groupName = newGroupInput,
-                                            ) ?: return@Button
-                                            showSessionManager = false
-                                        }
-                                    },
-                                    enabled = !isAnyRunning,
-                                    shape = MaterialTheme.shapes.medium,
-                                ) {
-                                    Text(tr(R.string.session_create))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Search bar + Group/Tag Filter Chips
-                OutlinedTextField(
-                    value = sessionSearch,
-                    onValueChange = { sessionSearch = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(tr(R.string.session_search_hint), style = MaterialTheme.typography.labelMedium) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(17.dp)) },
-                    trailingIcon = {
-                        if (sessionSearch.isNotEmpty()) {
-                            IconButton(onClick = { sessionSearch = "" }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = tr(R.string.chat_clear), modifier = Modifier.size(15.dp))
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    shape = MaterialTheme.shapes.medium,
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val fixedChips = listOf(
-                        "ALL" to tr(R.string.session_filter_all),
-                        "PINNED" to tr(R.string.session_filter_pinned),
-                        "SUB" to tr(R.string.session_filter_sub),
-                    )
-                    (fixedChips + dynamicBuckets.map { it to it }).forEach { (key, label) ->
-                        val sel = selectedFilter == key
-                        Surface(
-                            modifier = Modifier.bouncyClickable(pressedScale = 0.94f) { selectedFilter = key },
-                            shape = CircleShape,
-                            color = if (sel) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                            contentColor = if (sel) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (sel) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                }
-
-                // Immediately Visible Scrollable Session List (Zero scrolling past permissions to delete!)
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 160.dp, max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    if (orderedSessions.isEmpty()) {
-                        item {
-                            Text(
-                                text = tr(R.string.session_empty_filtered),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 20.dp),
-                            )
-                        }
-                    } else {
-                        items(orderedSessions, key = { it.id }) { sess ->
-                            val selected = sess.id == activeSession.id
-                            val sessCard = vaultSnapshot.resolveSessionCard(sess)
-                            val indentStart = if (sess.isSubSession && selectedFilter != "SUB") 16.dp else 0.dp
-                            val displayTitle = if (sess.title == "新会话" || sess.title == "New Chat") {
-                                tr(R.string.chat_new_session)
-                            } else {
-                                sess.title
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = indentStart)
-                                    .bouncyClickable(pressedScale = 0.98f) {
-                                        vault.selectSession(sess.id)
-                                        showSessionManager = false
-                                    },
-                                shape = MaterialTheme.shapes.medium,
-                                color = if (selected) scheme.primaryContainer.copy(alpha = 0.72f)
-                                else scheme.surfaceContainerLow,
-                                contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-                                border = if (sess.isPinned && !selected) {
-                                    BorderStroke(1.dp, scheme.primary.copy(alpha = 0.35f))
-                                } else null,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (sess.isSubSession) {
-                                        Icon(
-                                            Icons.Rounded.SubdirectoryArrowRight,
-                                            contentDescription = null,
-                                            tint = if (selected) scheme.onPrimaryContainer else scheme.tertiary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    } else {
-                                        ProviderBrandLogo(
-                                            provider = sessCard?.provider,
-                                            size = 18.dp,
-                                            openAiTint = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        ) {
-                                            Text(
-                                                text = displayTitle,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            if (sess.isReadOnly) {
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = scheme.tertiaryContainer,
-                                                    contentColor = scheme.onTertiaryContainer,
-                                                ) {
-                                                    Text(
-                                                        text = sess.subSessionStatus.localizedLabel(),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        val defaultCardLabel = tr(R.string.session_default_card)
-                                        val metaChips = buildList {
-                                            if (sess.groupName.isNotBlank()) add(sess.groupName)
-                                            sess.tags.filter { it != "子会话" }.take(2).forEach { add("#$it") }
-                                            add(sessCard?.label ?: defaultCardLabel)
-                                            add("$${String.format("%.4f", sess.totalCostUsd)}")
-                                        }.joinToString(" · ")
-                                        Text(
-                                            text = metaChips,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (selected) {
-                                                scheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                            } else {
-                                                scheme.onSurfaceVariant
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (!sess.isSubSession) {
-                                        IconButton(
-                                            onClick = {
-                                                triggerHaptic()
-                                                vault.togglePinSession(sess.id)
-                                            },
-                                            modifier = Modifier.size(30.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.PushPin,
-                                                contentDescription = tr(R.string.action_pin),
-                                                tint = if (sess.isPinned) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                triggerHaptic()
-                                                editingMetaSession = sess
-                                            },
-                                            modifier = Modifier.size(30.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Rounded.Label,
-                                                contentDescription = tr(R.string.session_meta_cd),
-                                                tint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            triggerHaptic()
-                                            vault.deleteSession(sess.id, prefs.layout.defaultPermissionTemplate)
-                                        },
-                                        modifier = Modifier.size(30.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.DeleteOutline,
-                                            contentDescription = tr(R.string.action_delete),
-                                            tint = if (selected) scheme.onPrimaryContainer else scheme.error.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(17.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                },
+            ) { selected ->
+                val preserve = currentDraft()
+                if (!preserve.isEmpty) vault.saveDraft(activeSession.id, preserve, latestMessage)
+                if (vault.chooseModel(
+                    selected, localizedRes.getString(R.string.chat_new_session),
+                    activeSession.id, !preserve.isEmpty, newChatGroup,
+                )) {
+                    triggerHaptic()
+                    dismissModelPicker()
                 }
             }
         }
     }
 
-    // Session Rename / Group / Tags Editor Dialog
     editingMetaSession?.let { target ->
         var titleDraft by remember(target.id) { mutableStateOf(target.title) }
         var groupDraft by remember(target.id) { mutableStateOf(target.groupName) }
@@ -2405,8 +1828,8 @@ fun ChatWorkspaceScreen(
                         )
                         groupPresets.forEach { preset ->
                             Surface(
-                                modifier = Modifier.bouncyClickable(pressedScale = 0.94f) { groupDraft = preset },
-                                shape = CircleShape,
+                                modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.94f) { groupDraft = preset },
+                                shape = MaterialTheme.shapes.small,
                                 color = if (groupDraft == preset) scheme.primaryContainer else scheme.surfaceContainerHigh,
                                 contentColor = if (groupDraft == preset) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
                             ) {
@@ -2426,8 +1849,9 @@ fun ChatWorkspaceScreen(
             },
             confirmButton = {
                 Button(
+    shape = MaterialTheme.shapes.medium,
                     onClick = {
-                        vault.renameSession(target.id, titleDraft)
+                        if (titleDraft.trim() != target.title) vault.renameSession(target.id, titleDraft)
                         val parsedTags = tagsDraft.split(",", "，", " ").map { it.trim() }.filter { it.isNotEmpty() }
                         vault.setSessionGroupAndTags(target.id, groupDraft, parsedTags)
                         editingMetaSession = null
@@ -2442,326 +1866,21 @@ fun ChatWorkspaceScreen(
 
     // SHEET B: Dedicated Current Session Permissions, Mounted Agents.md & Android System Permissions (incl. Phone Use)
     if (showPermissionsSheet) {
-        var showGranularTools by remember { mutableStateOf(false) }
 
         MoonswellBottomSheet(onDismissRequest = { showPermissionsSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clipToBounds()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(tr(R.string.perm_sheet_title), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
 
-                // A. Current Session Granular Permission Matrix
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = scheme.surfaceContainer,
-                    contentColor = scheme.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.Shield, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(17.dp))
-                                Text(tr(R.string.perm_current_session), style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-                            }
-                            Text(
-                                text = activeSession.permissionTemplate.localizedSummary(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            PermissionTemplate.entries.forEach { tmpl ->
-                                val sel = activeSession.permissionTemplate == tmpl
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .bouncyClickable(pressedScale = 0.95f) {
-                                            vault.updateSession(activeSession.id) { it.copy(permissionTemplate = tmpl) }
-                                        },
-                                    shape = MaterialTheme.shapes.medium,
-                                    color = if (sel) scheme.secondaryContainer else scheme.surfaceContainerLow,
-                                    contentColor = if (sel) scheme.onSecondaryContainer else scheme.onSurface,
-                                    border = BorderStroke(
-                                        if (sel) 1.3.dp else 0.8.dp,
-                                        if (sel) scheme.secondary else scheme.outlineVariant.copy(alpha = 0.35f),
-                                    ),
-                                ) {
-                                    Text(
-                                        text = tmpl.localizedLabel(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (sel) scheme.onSecondaryContainer else scheme.onSurface,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        // Explicit always-visible Global Default Permission Template for all New Conversations
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = tr(R.string.perm_default_new_chat),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = scheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = prefs.layout.defaultPermissionTemplate.localizedLabel(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.primary,
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                PermissionTemplate.entries.forEach { tmpl ->
-                                    val isDefault = prefs.layout.defaultPermissionTemplate == tmpl
-                                    val tmplLabel = tmpl.localizedLabel()
-                                    Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .bouncyClickable(pressedScale = 0.95f) {
-                                                triggerHaptic()
-                                                com.moonswell.app.data.AppSettingsRepository
-                                                    .writeDefaultPermissionTemplateMirror(context, tmpl)
-                                                onUpdateLayout { it.copy(defaultPermissionTemplate = tmpl) }
-                                                vault.syncEmptySessionsPermission(tmpl)
-                                                Toast.makeText(context, localizedRes.getString(R.string.perm_default_updated_toast, tmplLabel), Toast.LENGTH_SHORT).show()
-                                            },
-                                        shape = CircleShape,
-                                        color = if (isDefault) scheme.primaryContainer else scheme.surfaceContainerLow,
-                                        contentColor = if (isDefault) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                        border = BorderStroke(
-                                            if (isDefault) 1.2.dp else 0.8.dp,
-                                            if (isDefault) scheme.primary else scheme.outlineVariant.copy(alpha = 0.32f),
-                                        ),
-                                    ) {
-                                        Text(
-                                            text = tmplLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isDefault) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        val arrowRot by animateFloatAsState(if (showGranularTools) 180f else 0f, label = "granularArrow")
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .bouncyClickable(pressedScale = 0.99f) { showGranularTools = !showGranularTools },
-                            shape = MaterialTheme.shapes.medium,
-                            color = scheme.surfaceContainerLow,
-                            contentColor = scheme.onSurface,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = tr(R.string.perm_granular_header, registeredTools.size),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = scheme.onSurface,
-                                )
-                                Icon(
-                                    Icons.Rounded.ExpandMore,
-                                    contentDescription = null,
-                                    tint = scheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .graphicsLayer { rotationZ = arrowRot },
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(visible = showGranularTools) {
-                            var permToolQuery by remember { mutableStateOf("") }
-                            var permCategory by remember { mutableStateOf(ToolCategory.ALL) }
-                            val filteredSessionTools = remember(registeredTools, registeredToolMeta, permToolQuery, permCategory) {
-                                val q = permToolQuery.trim().lowercase()
-                                registeredTools.filter { tool ->
-                                    val (cat, desc) = registeredToolMeta[tool.name] ?: (ToolCategory.PLUGIN to tool.description)
-                                    val catOk = permCategory == ToolCategory.ALL || cat == permCategory
-                                    val qOk = q.isEmpty() ||
-                                        tool.name.lowercase().contains(q) ||
-                                        desc.lowercase().contains(q) ||
-                                        cat.label.lowercase().contains(q)
-                                    catOk && qOk
-                                }
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = permToolQuery,
-                                    onValueChange = { permToolQuery = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    placeholder = { Text(tr(R.string.perm_tool_search_hint), style = MaterialTheme.typography.labelMedium) },
-                                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    trailingIcon = {
-                                        if (permToolQuery.isNotEmpty()) {
-                                            IconButton(onClick = { permToolQuery = "" }, modifier = Modifier.size(26.dp)) {
-                                                Icon(Icons.Rounded.Close, contentDescription = tr(R.string.chat_clear), modifier = Modifier.size(14.dp))
-                                            }
-                                        }
-                                    },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium,
-                                    shape = MaterialTheme.shapes.medium,
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    ToolCategory.entries.forEach { cat ->
-                                        val selected = permCategory == cat
-                                        Surface(
-                                            modifier = Modifier.bouncyClickable(pressedScale = 0.94f) { permCategory = cat },
-                                            shape = CircleShape,
-                                            color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                                            contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                        ) {
-                                            Text(
-                                                text = cat.localizedLabel(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                maxLines = 1,
-                                                softWrap = false,
-                                            )
-                                        }
-                                    }
-                                }
-                                if (filteredSessionTools.isEmpty()) {
-                                    Text(
-                                        text = tr(R.string.perm_tool_empty),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = scheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(vertical = 6.dp),
-                                    )
-                                } else {
-                                    filteredSessionTools.forEach { tool ->
-                                        val currentRule = activeSession.toolPermissionOverrides[tool.name]
-                                            ?: ToolPermissionOverride.INHERIT
-                                        val (toolCat, rawToolDesc) = registeredToolMeta[tool.name] ?: (ToolCategory.PLUGIN to tool.description)
-                                        val toolDesc = localizedToolDescription(tool.name, rawToolDesc)
-                                        Surface(
-                                            shape = MaterialTheme.shapes.medium,
-                                            color = scheme.surfaceContainerLow,
-                                            contentColor = scheme.onSurface,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                ) {
-                                                    Text(
-                                                        text = tool.name,
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        color = scheme.onSurface,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f, fill = false),
-                                                    )
-                                                    Surface(
-                                                        shape = CircleShape,
-                                                        color = scheme.surfaceContainerHigh,
-                                                        contentColor = scheme.onSurfaceVariant,
-                                                    ) {
-                                                        Text(
-                                                            text = toolCat.localizedLabel(),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = scheme.onSurfaceVariant,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                                        )
-                                                    }
-                                                }
-                                                if (toolDesc.isNotBlank()) {
-                                                    Text(
-                                                        text = toolDesc,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = scheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                ) {
-                                                    ToolPermissionOverride.entries.forEach { rule ->
-                                                        val sel = currentRule == rule
-                                                        val chipBg = when {
-                                                            !sel -> scheme.surfaceContainerHigh
-                                                            rule == ToolPermissionOverride.DENY -> scheme.errorContainer
-                                                            rule == ToolPermissionOverride.ALLOW -> Color(0xFF10B981).copy(alpha = 0.22f)
-                                                            else -> scheme.primaryContainer
-                                                        }
-                                                        val chipFg = when {
-                                                            !sel -> scheme.onSurfaceVariant
-                                                            rule == ToolPermissionOverride.DENY -> scheme.onErrorContainer
-                                                            rule == ToolPermissionOverride.ALLOW -> Color(0xFF059669)
-                                                            else -> scheme.onPrimaryContainer
-                                                        }
-                                                        Surface(
-                                                            modifier = Modifier
-                                                                .weight(1f)
-                                                                .bouncyClickable(pressedScale = 0.94f) {
-                                                                    triggerHaptic()
-                                                                    vault.setSessionToolPermission(activeSession.id, tool.name, rule)
-                                                                },
-                                                            shape = CircleShape,
-                                                            color = chipBg,
-                                                            contentColor = chipFg,
-                                                        ) {
-                                                            Text(
-                                                                text = rule.localizedLabel(),
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = chipFg,
-                                                                textAlign = TextAlign.Center,
-                                                                maxLines = 1,
-                                                                modifier = Modifier.padding(vertical = 5.dp),
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                ApprovalSettings(vault, activeSession, endpointLabel,
+                    available.count { !it.startsWith("mcp__") }, prefs.layout.defaultPermissionTemplate) { mode ->
+                    onUpdateLayout { it.copy(defaultPermissionTemplate = mode) }
                 }
 
                 // B. Session Mounted Agents.md Selector
@@ -2788,15 +1907,14 @@ fun ChatWorkspaceScreen(
                             docsState.agentDocs.forEach { doc ->
                                 val isMounted = doc.isPrimary || doc.name in activeSession.attachedAgentDocNames
                                 Surface(
-                                    modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
+                                    modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.94f) {
                                         if (!doc.isPrimary) {
-                                            triggerHaptic()
                                             val cur = activeSession.attachedAgentDocNames.toMutableList()
                                             if (doc.name in cur) cur.remove(doc.name) else cur.add(doc.name)
                                             vault.setSessionAttachedAgentDocs(activeSession.id, cur)
                                         }
                                     },
-                                    shape = CircleShape,
+                                    shape = MaterialTheme.shapes.small,
                                     color = if (isMounted) scheme.primaryContainer else scheme.surfaceContainerHigh,
                                     contentColor = if (isMounted) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
                                 ) {
@@ -2824,11 +1942,7 @@ fun ChatWorkspaceScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        HeadingActions {
                             Text(tr(R.string.perm_system_section), style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                             TextButton(
                                 onClick = { AppNotificationManager.openAppDetailsSettings(context) },
@@ -2865,7 +1979,11 @@ fun ChatWorkspaceScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(tr(R.string.perm_phone_use_title), style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
                                     Text(
-                                        text = tr(if (phoneUseConnected) R.string.perm_phone_use_on else R.string.perm_phone_use_off),
+                                        text = tr(when {
+                                            !phoneUseConnected -> R.string.perm_phone_use_off
+                                            Build.VERSION.SDK_INT < 34 -> R.string.phone_manual_short
+                                            else -> R.string.perm_phone_use_on
+                                        }),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = scheme.onSurfaceVariant,
                                     )
@@ -2909,6 +2027,7 @@ fun ChatWorkspaceScreen(
                                     )
                                 }
                                 FilledTonalButton(
+    shape = MaterialTheme.shapes.medium,
                                     onClick = {
                                         triggerHaptic()
                                         AppNotificationManager.showTaskNotification(
@@ -3008,179 +2127,16 @@ fun ChatWorkspaceScreen(
     }
 }
 
-@Composable
-private fun HarnessTelemetryHud(
-    breakdown: ContextBreakdown,
-    session: ChatSession,
-    activeCard: ApiKeyCard?,
-    liveUsage: TurnUsageStats?,
-    expanded: Boolean,
-    frostedAlpha: Float,
-    onToggleExpand: () -> Unit,
-    onCompact: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val motion = LocalMoonswellMotion.current
-
-    val cachePct = ((liveUsage?.cacheHitRate ?: session.sessionCacheHitRate) * 100f).roundToInt()
-    val liveCost = session.totalCostUsd + (liveUsage?.costUsd ?: 0.0)
-    val ctxPct = (breakdown.usageRatio * 100f).roundToInt()
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 2.dp)
-            .animateContentSize(motion.sizeSpring)
-            .bouncyClickable(pressedScale = 0.99f, onClick = onToggleExpand),
-        shape = MaterialTheme.shapes.large,
-        color = scheme.surfaceContainer.copy(alpha = frostedAlpha),
-        contentColor = scheme.onSurface,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.32f)),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    HudMetricChip(
-                        label = tr(R.string.chat_ctx),
-                        value = "${TokenEstimator.formatCompactCount(breakdown.usedTokens)} ($ctxPct%)",
-                        tint = if (ctxPct >= 80) scheme.error else scheme.primary,
-                    )
-                    HudMetricChip(
-                        label = tr(R.string.chat_cache),
-                        value = "$cachePct%",
-                        tint = scheme.tertiary,
-                    )
-                    HudMetricChip(
-                        label = tr(R.string.chat_cost),
-                        value = "$${String.format("%.4f", liveCost)}",
-                        tint = scheme.secondary,
-                    )
-                }
-                val chevronDeg by animateFloatAsState(
-                    targetValue = if (expanded) 180f else 0f,
-                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-                    label = "hud_chevron",
-                )
-                Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .graphicsLayer { rotationZ = chevronDeg },
-                )
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = fadeIn(tween(180)) + expandVertically(motion.sizeSpring),
-                exit = fadeOut(tween(120)) + shrinkVertically(motion.sizeSpring),
-            ) {
-                Column(
-                    modifier = Modifier.padding(top = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    val segSystem = Color(0xFF6366F1)
-                    val segSkills = Color(0xFF10B981)
-                    val segMcp = Color(0xFFF59E0B)
-                    val segHistory = scheme.primary
-                    val segTools = Color(0xFFEC4899)
-                    val denom = breakdown.usedTokens.coerceAtLeast(1).toFloat()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
-                            .clip(CircleShape)
-                            .background(scheme.surfaceContainerHighest),
-                    ) {
-                        listOf(
-                            breakdown.systemTokens to segSystem,
-                            breakdown.skillsTokens to segSkills,
-                            breakdown.mcpSchemaTokens to segMcp,
-                            breakdown.historyTokens to segHistory,
-                            breakdown.toolOutputTokens to segTools,
-                        ).forEach { (tok, col) ->
-                            val weight = (tok / denom).coerceAtLeast(0f)
-                            if (weight > 0.005f) {
-                                Box(modifier = Modifier.weight(weight).fillMaxHeight().background(col))
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        LegendDot(segSystem, tr(R.string.chat_hud_sys, TokenEstimator.formatCompactCount(breakdown.systemTokens)))
-                        LegendDot(segSkills, "Skill ${TokenEstimator.formatCompactCount(breakdown.skillsTokens)}")
-                        LegendDot(segMcp, "MCP ${TokenEstimator.formatCompactCount(breakdown.mcpSchemaTokens)}")
-                        LegendDot(segHistory, tr(R.string.chat_hud_chat, TokenEstimator.formatCompactCount(breakdown.historyTokens)))
-                        LegendDot(segTools, tr(R.string.chat_hud_tools, TokenEstimator.formatCompactCount(breakdown.toolOutputTokens)))
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val budgetInfo = activeCard?.budgetLimitUsd?.let { lim ->
-                            tr(R.string.chat_hud_budget, String.format("%.3f", activeCard.spentUsd), String.format("%.2f", lim))
-                        } ?: tr(R.string.chat_hud_window, TokenEstimator.formatCompactCount(breakdown.contextWindow))
-                        Text(budgetInfo, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-                        TextButton(
-                            onClick = onCompact,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        ) {
-                            Icon(Icons.Rounded.Compress, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("/compact", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HudMetricChip(label: String, value: String, tint: Color) {
-    val scheme = MaterialTheme.colorScheme
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(tint))
-        Text(
-            text = "$label $value",
-            style = MaterialTheme.typography.labelSmall,
-            color = scheme.onSurface,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-@Composable
-private fun LegendDot(color: Color, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(color))
-        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EmptyMoonswellWelcome(
+    greeting: String,
+    computer: Boolean,
     boundCard: ApiKeyCard?,
-    identity: ProviderVisualIdentity,
     vaultSnapshot: VaultSnapshot,
     widgetOption: NewSessionWidgetOption,
     showQuickPrompts: Boolean,
+    capabilities: List<MentionOption>,
     isDarkTheme: Boolean,
     surfaceAlpha: Float,
     onPickPrompt: (String) -> Unit,
@@ -3195,20 +2151,14 @@ private fun EmptyMoonswellWelcome(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (boundCard != null) {
-            ProviderBrandLogo(provider = boundCard.provider, size = 40.dp)
+        if (boundCard != null || computer) {
+            ProviderBrandLogo(provider = boundCard?.provider ?: ProviderType.OPENAI, size = 40.dp)
         } else {
             MoonswellBadgeMark(size = 44.dp)
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = when (identity) {
-                ProviderVisualIdentity.OPENAI -> tr(R.string.chat_welcome_openai)
-                ProviderVisualIdentity.ANTHROPIC -> tr(R.string.chat_welcome_anthropic)
-                ProviderVisualIdentity.GEMINI -> tr(R.string.chat_welcome_default)
-                ProviderVisualIdentity.DEEPSEEK -> tr(R.string.chat_welcome_deepseek)
-                ProviderVisualIdentity.CUSTOM -> tr(R.string.chat_welcome_default)
-            },
+            text = greeting,
             style = MaterialTheme.typography.headlineSmall,
             color = scheme.onBackground,
         )
@@ -3216,49 +2166,51 @@ private fun EmptyMoonswellWelcome(
 
         when (widgetOption) {
             NewSessionWidgetOption.GITHUB_HEATMAP -> {
-                val grid = remember(vaultSnapshot.usageRecords) {
-                    UsageAnalytics.buildGithubHeatmap(vaultSnapshot.usageRecords, weeks = 16)
+                val grid by produceState<List<List<com.moonswell.app.data.HeatmapCell>>?>(null, vaultSnapshot.usageRecords) {
+                    value = withContext(Dispatchers.Default) { UsageAnalytics.buildGithubHeatmap(vaultSnapshot.usageRecords, 16) }
                 }
-                GithubHeatmapCard(
-                    grid = grid,
+                grid?.let { heatmap -> GithubHeatmapCard(
+                    grid = heatmap,
                     isDarkTheme = isDarkTheme,
                     compact = true,
                     surfaceAlpha = surfaceAlpha,
-                )
+                ) }
                 Spacer(Modifier.height(14.dp))
             }
             NewSessionWidgetOption.TODAY_SUMMARY -> {
-                val summary = remember(vaultSnapshot.usageRecords) {
-                    UsageAnalytics.summarizeToday(vaultSnapshot.usageRecords)
+                val summary by produceState<com.moonswell.app.data.TodayUsageSummary?>(null, vaultSnapshot.usageRecords) {
+                    value = withContext(Dispatchers.Default) { UsageAnalytics.summarizeToday(vaultSnapshot.usageRecords) }
                 }
-                TodaySummaryCard(summary = summary, surfaceAlpha = surfaceAlpha)
+                summary?.let { TodaySummaryCard(summary = it, surfaceAlpha = surfaceAlpha) }
                 Spacer(Modifier.height(14.dp))
             }
             NewSessionWidgetOption.MINI_TREND -> {
-                val series = remember(vaultSnapshot.usageRecords) {
-                    UsageAnalytics.aggregateSeries(vaultSnapshot.usageRecords, StatsTimeRange.DAY_14)
+                val series by produceState<List<com.moonswell.app.data.StatsBucket>?>(null, vaultSnapshot.usageRecords) {
+                    value = withContext(Dispatchers.Default) {
+                        UsageAnalytics.aggregateSeries(vaultSnapshot.usageRecords, StatsTimeRange.DAY_14)
+                    }
                 }
-                MiniSevenDayTrendCard(buckets = series, surfaceAlpha = surfaceAlpha)
+                series?.let { MiniSevenDayTrendCard(buckets = it, surfaceAlpha = surfaceAlpha) }
                 Spacer(Modifier.height(14.dp))
             }
             NewSessionWidgetOption.NONE -> Unit
         }
 
-        if (boundCard == null) {
+        if (boundCard == null && !computer) {
             Button(
                 onClick = onGoAddKey,
-                shape = MaterialTheme.shapes.large,
+                shape = MaterialTheme.shapes.medium,
             ) {
                 Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(tr(R.string.action_add_key))
+                Text(tr(if (BuildConfig.COMPUTER_PREVIEW) R.string.computer_choose else R.string.action_add_key))
             }
         } else if (showQuickPrompts) {
-            val prompts = listOf(
-                tr(R.string.chat_quick_prompt_1),
-                tr(R.string.chat_quick_prompt_2),
-                tr(R.string.chat_quick_prompt_3),
-                tr(R.string.chat_quick_prompt_4),
+            val prompts = listOfNotNull(
+                tr(R.string.chat_quick_prompt_1).takeIf { capabilities.any { it.id == "gen_ui" } },
+                tr(R.string.chat_quick_prompt_2).takeIf { capabilities.any { it.id == "gen_ui" } },
+                tr(R.string.chat_quick_prompt_3).takeIf { capabilities.any { it.id == "web_search" } },
+                tr(R.string.chat_quick_prompt_4).takeIf { capabilities.any { it.id == "phone_use" } },
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -3266,7 +2218,7 @@ private fun EmptyMoonswellWelcome(
             ) {
                 prompts.forEach { p ->
                     Surface(
-                        modifier = Modifier.bouncyClickable(pressedScale = 0.96f) {
+                        modifier = Modifier.bouncyClickable(focusShape = CircleShape, pressedScale = 0.96f) {
                             onPickPrompt(p)
                         },
                         shape = CircleShape,
@@ -3297,12 +2249,12 @@ private fun PendingAttachmentChip(
         val thumb = remember(attachment.localPath) {
             AttachmentStorage.loadThumbnail(attachment.localPath, maxEdge = 160)
         }
-        Box(modifier = Modifier.size(56.dp)) {
+        Box(modifier = Modifier.size(56.dp).bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.9f, onClick = onRemove)) {
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = 4.dp, end = 4.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 color = scheme.surfaceContainerHighest,
                 border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
             ) {
@@ -3322,8 +2274,7 @@ private fun PendingAttachmentChip(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(20.dp)
-                    .bouncyClickable(pressedScale = 0.86f, onClick = onRemove),
+                    .size(22.dp),
                 shape = CircleShape,
                 color = scheme.surfaceContainerHighest,
                 border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.5f)),
@@ -3336,7 +2287,7 @@ private fun PendingAttachmentChip(
     } else {
         val isPdf = attachment.kind == ChatAttachmentKind.PDF
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = MaterialTheme.shapes.small,
             color = scheme.secondaryContainer,
             contentColor = scheme.onSecondaryContainer,
             border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
@@ -3374,9 +2325,9 @@ private fun PendingAttachmentChip(
                 }
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .bouncyClickable(pressedScale = 0.88f, onClick = onRemove),
+                        .bouncyClickable(focusShape = CircleShape, pressedScale = 0.88f, onClick = onRemove),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = tr(R.string.chat_remove_file), modifier = Modifier.size(13.dp))
@@ -3407,7 +2358,7 @@ private fun MessageAttachmentsStrip(
                     }
                     Surface(
                         modifier = Modifier.size(104.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = scheme.surfaceContainerHighest,
                         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
                     ) {
@@ -3432,7 +2383,7 @@ private fun MessageAttachmentsStrip(
                 fileAtts.forEach { file ->
                     val isPdf = file.kind == ChatAttachmentKind.PDF
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = scheme.surface.copy(alpha = 0.45f),
                         border = BorderStroke(1.dp, contentTint.copy(alpha = 0.16f)),
                     ) {
@@ -3478,6 +2429,9 @@ private fun MessageAttachmentsStrip(
 @Composable
 private fun ChatMessageRow(
     message: ChatMessage,
+    showMedia: Boolean,
+    onLongPress: () -> Unit,
+    stepLimit: Int, onChangeSteps: (Int) -> Unit,
     identity: ProviderVisualIdentity,
     frostedAlpha: Float,
     onCopy: (String) -> Unit,
@@ -3487,6 +2441,8 @@ private fun ChatMessageRow(
     val framelessAssistant = identity == ProviderVisualIdentity.OPENAI || identity == ProviderVisualIdentity.ANTHROPIC
 
     if (message.role == MessageRole.USER) {
+        val actionsLabel = tr(R.string.message_options)
+        val copyLabel = tr(R.string.action_copy)
         val userBubbleColor = when (identity) {
             ProviderVisualIdentity.OPENAI -> scheme.surfaceContainerHigh.copy(alpha = frostedAlpha)
             ProviderVisualIdentity.ANTHROPIC -> scheme.secondaryContainer.copy(alpha = frostedAlpha)
@@ -3502,10 +2458,19 @@ private fun ChatMessageRow(
             horizontalArrangement = Arrangement.End,
         ) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 color = userBubbleColor,
                 contentColor = userTextColor,
-                modifier = Modifier.fillMaxWidth(0.84f),
+                modifier = Modifier.fillMaxWidth(0.84f)
+                    .clip(MaterialTheme.shapes.large)
+                    .combinedClickable(onLongClick = onLongPress, onLongClickLabel = actionsLabel,
+                        hapticFeedbackEnabled = false, onClick = {})
+                    .semantics {
+                        customActions = buildList {
+                            if (message.content.isNotEmpty()) add(CustomAccessibilityAction(copyLabel) { onCopy(message.content); true })
+                            add(CustomAccessibilityAction(actionsLabel) { onLongPress(); true })
+                        }
+                    },
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -3542,9 +2507,7 @@ private fun ChatMessageRow(
                 frostedAlpha = frostedAlpha,
             )
         }
-        message.toolCalls.forEach { tc ->
-            ToolCallCapsuleCard(record = tc, frostedAlpha = frostedAlpha)
-        }
+        ToolTimeline(message.toolCalls, message.elapsedMs, stepLimit, onChangeSteps)
         if (message.content.isNotBlank()) {
             if (framelessAssistant) {
                 Column(
@@ -3566,7 +2529,8 @@ private fun ChatMessageRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    RichMarkdownView(text = message.content, onCopyCode = onCopy)
+                    RichMarkdownView(text = message.content, onCopyCode = onCopy,
+                        approvedMedia = if (showMedia) message.approvedMedia else emptySet())
                     MessageMetaFooter(message = message, onCopy = { onCopy(message.content) })
                 }
             } else {
@@ -3589,7 +2553,8 @@ private fun ChatMessageRow(
                                 color = scheme.onSurfaceVariant,
                             )
                         }
-                        RichMarkdownView(text = message.content, onCopyCode = onCopy)
+                        RichMarkdownView(text = message.content, onCopyCode = onCopy,
+                        approvedMedia = if (showMedia) message.approvedMedia else emptySet())
                         MessageMetaFooter(message = message, onCopy = { onCopy(message.content) })
                     }
                 }
@@ -3613,22 +2578,27 @@ private fun MessageMetaFooter(
         val cacheBadge = if (u != null && u.cacheReadTokens > 0) {
             tr(R.string.chat_cache_hit_badge, (u.cacheHitRate * 100).roundToInt())
         } else ""
-        val meta = buildString {
-            if (u != null) {
-                append("${TokenEstimator.formatCompactCount(u.totalInputTokens)}→${TokenEstimator.formatCompactCount(u.outputTokens)}")
-                append(cacheBadge)
-                append(" · $${String.format("%.4f", u.costUsd)}")
-            }
+        val costText = when {
+            u?.subscription == true -> tr(R.string.usage_sub)
+            u?.pendingPricing == true -> tr(R.string.usage_pending)
+            u?.unknownCost == true -> tr(R.string.usage_price_unknown)
+            u?.unknownTokens == true -> tr(R.string.usage_unknown)
+            else -> "$${String.format(java.util.Locale.US, "%.4f", u?.costUsd ?: 0.0)}"
         }
+        val meta = if (u == null) "" else buildList {
+            if (!u.unknownTokens || u.totalTokens > 0) {
+                add("${TokenEstimator.formatCompactCount(u.totalInputTokens)} → ${TokenEstimator.formatCompactCount(u.outputTokens)}" + cacheBadge)
+            }
+            if (u.unknownTokens) add(tr(R.string.usage_unknown))
+            if (!u.unknownTokens || u.subscription || u.pendingPricing) add(costText)
+        }.joinToString(" · ")
         Text(
             text = meta,
             style = MaterialTheme.typography.labelSmall,
-            color = scheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            color = LocalBackdropLabel.current,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onCopy, modifier = Modifier.size(28.dp)) {
+        IconButton(onClick = onCopy, modifier = Modifier.size(48.dp)) {
             Icon(
                 Icons.Rounded.ContentCopy,
                 contentDescription = tr(R.string.action_copy),
@@ -3644,7 +2614,10 @@ private fun StreamingAssistantRow(
     text: String,
     thinking: String,
     tools: List<ToolCallRecord>,
+    stepLimit: Int, onChangeSteps: (Int) -> Unit,
     pendingApproval: PendingToolApproval?,
+    awaitingHandoff: Boolean,
+    paused: HoldReason?, connected: Boolean, reviewAccess: () -> Unit,
     identity: ProviderVisualIdentity,
     frostedAlpha: Float,
     onCopyCode: (String) -> Unit,
@@ -3659,30 +2632,16 @@ private fun StreamingAssistantRow(
         if (thinking.isNotBlank()) {
             CollapsibleThinkingCard(
                 thinking = thinking,
-                isRunning = text.isBlank(),
+                isRunning = text.isBlank() && paused == null && pendingApproval == null && !awaitingHandoff,
                 identity = identity,
                 frostedAlpha = frostedAlpha,
             )
         }
-        tools.forEach { tc ->
-            ToolCallCapsuleCard(record = tc, frostedAlpha = frostedAlpha)
-        }
+        ToolTimeline(tools, 0L, stepLimit, onChangeSteps, streaming = true)
 
-        AnimatedVisibility(
-            visible = pendingApproval != null,
-            enter = fadeIn(tween(180)) + expandVertically(tween(220)),
-            exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
-        ) {
-            pendingApproval?.let { pa ->
-                ToolApprovalGateCard(
-                    record = pa.record,
-                    recipient = pa.recipient,
-                    onDecision = onApprove,
-                )
-            }
-        }
-
-        Surface(
+        // The timeline and the decision card already announce pending approval.
+        val showStatus = pendingApproval == null || paused != null || awaitingHandoff
+        if (showStatus || text.isNotBlank()) Surface(
             shape = MaterialTheme.shapes.large,
             color = if (identity == ProviderVisualIdentity.OPENAI || identity == ProviderVisualIdentity.ANTHROPIC) {
                 Color.Transparent
@@ -3696,14 +2655,19 @@ private fun StreamingAssistantRow(
                 modifier = Modifier.padding(if (identity == ProviderVisualIdentity.GEMINI) 14.dp else 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
+                if (showStatus) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ProviderThinkingIndicator(size = 18.dp, active = true)
+                    when {
+                        paused != null -> Icon(Icons.Rounded.Pause, null, Modifier.size(18.dp))
+                        awaitingHandoff -> Icon(Icons.Rounded.PanTool, null, Modifier.size(18.dp))
+                        else -> ProviderThinkingIndicator(size = 18.dp, active = true)
+                    }
                     Text(
                         text = when {
-                            pendingApproval != null -> tr(R.string.stream_awaiting_approval)
+                            paused != null -> tr(paused.explanation(connected))
+                            awaitingHandoff -> tr(R.string.phone_handoff_chat)
                             text.isBlank() -> tr(R.string.stream_thinking)
                             else -> tr(R.string.stream_generating)
                         },
@@ -3711,95 +2675,18 @@ private fun StreamingAssistantRow(
                         color = scheme.primary,
                     )
                 }
+                if (paused == HoldReason.DISCONNECTED && !connected) {
+                    OutlinedButton(shape = MaterialTheme.shapes.medium, onClick = reviewAccess) { Text(tr(R.string.phone_restore)) }
+                }
                 if (text.isNotBlank()) {
                     RichMarkdownView(text = text, onCopyCode = onCopyCode)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ToolApprovalGateCard(
-    record: ToolCallRecord,
-    recipient: String?,
-    onDecision: (ToolApprovalDecision) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = scheme.primaryContainer.copy(alpha = 0.55f),
-        contentColor = scheme.onPrimaryContainer,
-        border = BorderStroke(1.4.dp, scheme.primary),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Rounded.Shield, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
-                Text(
-                    text = tr(R.string.tool_request_exec, record.name),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (recipient != null) {
-                Text(tr(R.string.release_tool_destination, recipient), style = MaterialTheme.typography.bodyMedium)
-            }
-            if (record.argumentsJson.isNotBlank() && record.argumentsJson != "{}") {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = scheme.surfaceContainerLow,
-                    contentColor = scheme.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = record.argumentsJson.take(240),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(9.dp),
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Button(
-                    onClick = { onDecision(ToolApprovalDecision.ALLOW_ONCE) },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(tr(R.string.tool_approve_once), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                }
-                FilledTonalButton(
-                    onClick = { onDecision(ToolApprovalDecision.ALLOW_SESSION) },
-                    modifier = Modifier.weight(1.15f),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(tr(R.string.tool_approve_session), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = { onDecision(ToolApprovalDecision.DENY) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.error),
-                    border = BorderStroke(1.dp, scheme.error.copy(alpha = 0.5f)),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Icon(Icons.Rounded.Block, contentDescription = tr(R.string.tool_deny), modifier = Modifier.size(15.dp))
-                }
-            }
+        // Insert at full height before auto-follow. The approval actions must remain below any
+        // streaming text so even a response taller than the screen keeps the controls in view.
+        pendingApproval?.let { pa ->
+            key(pa.id) { ToolApprovalGateCard(pending = pa, onDecision = onApprove) }
         }
     }
 }
@@ -3840,7 +2727,7 @@ private fun CollapsibleThinkingCard(
                 ) {
                     Icon(Icons.Rounded.Psychology, contentDescription = null, tint = scheme.tertiary, modifier = Modifier.size(16.dp))
                     Text(
-                        text = if (isRunning) tr(R.string.stream_thinking) else tr(R.string.thinking_process_chars, thinking.length),
+                        text = if (isRunning) tr(R.string.stream_thinking) else localizedQuantity(R.plurals.thinking_process_chars, thinking.length, thinking.length),
                         style = MaterialTheme.typography.labelMedium,
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -3854,87 +2741,6 @@ private fun CollapsibleThinkingCard(
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToolCallCapsuleCard(
-    record: ToolCallRecord,
-    frostedAlpha: Float,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var expanded by remember { mutableStateOf(false) }
-
-    val cardColor = when {
-        record.isError -> scheme.errorContainer.copy(alpha = 0.65f)
-        record.awaitingApproval -> scheme.tertiaryContainer.copy(alpha = 0.65f)
-        else -> scheme.secondaryContainer.copy(alpha = frostedAlpha * 0.72f)
-    }
-    val textColor = when {
-        record.isError -> scheme.onErrorContainer
-        record.awaitingApproval -> scheme.onTertiaryContainer
-        else -> scheme.onSecondaryContainer
-    }
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shimmerOverlay(active = record.running)
-            .bouncyClickable(pressedScale = 0.99f) { expanded = !expanded },
-        shape = MaterialTheme.shapes.medium,
-        color = cardColor,
-        contentColor = textColor,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                when {
-                    record.running -> ProviderThinkingIndicator(size = 16.dp, active = true)
-                    record.awaitingApproval -> Icon(Icons.Rounded.Shield, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(16.dp))
-                    record.deniedByUser -> Icon(Icons.Rounded.Block, contentDescription = null, tint = scheme.error, modifier = Modifier.size(16.dp))
-                    record.isError -> Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = scheme.error, modifier = Modifier.size(16.dp))
-                    else -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(16.dp))
-                }
-                Icon(Icons.Rounded.Build, contentDescription = null, modifier = Modifier.size(14.dp), tint = textColor.copy(alpha = 0.75f))
-                Text(
-                    text = record.name,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = textColor,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val suffix = when {
-                    record.running -> tr(R.string.tool_status_running)
-                    record.awaitingApproval -> tr(R.string.tool_status_pending)
-                    record.deniedByUser -> tr(R.string.tool_status_denied)
-                    else -> "${record.durationMs}ms"
-                }
-                Text(suffix, style = MaterialTheme.typography.labelSmall, color = textColor.copy(alpha = 0.78f))
-            }
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier.padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = record.argumentsJson,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = textColor.copy(alpha = 0.85f),
-                    )
-                    if (!record.resultText.isNullOrBlank()) {
-                        Text(
-                            text = record.resultText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = textColor,
-                        )
-                    }
                 }
             }
         }

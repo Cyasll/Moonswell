@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.provider.Settings
+import com.moonswell.app.R
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
@@ -153,40 +154,57 @@ object DeviceControlManager {
         json.encodeToString(payload)
     }
 
-    fun launchApp(context: Context, target: String): Result<String> = runCatching {
-        val clean = target.trim()
-        require(clean.isNotBlank()) { "请提供要打开的应用名称或包名" }
-        val pm = context.packageManager
-
-        // 1. Direct package name match
-        pm.getLaunchIntentForPackage(clean)?.let { intent ->
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-            val appLabel = runCatching {
-                pm.getApplicationLabel(pm.getApplicationInfo(clean, 0)).toString()
-            }.getOrDefault(clean)
-            return@runCatching "已打开应用：$appLabel ($clean)"
+    /** Resolve the displayed request once. Never pick the first of multiple launcher matches. */
+    internal fun uniquePackage(request: String, apps: List<Pair<String, String>>): String? {
+        val query = request.trim().lowercase()
+        if (query.isBlank()) return null
+        val choices = apps.distinctBy { it.second }
+        val exact = choices.filter { it.second.equals(query, ignoreCase = true) }
+        if (exact.isNotEmpty()) return exact.singleOrNull()?.second
+        val named = choices.filter { it.first.equals(query, ignoreCase = true) }
+        if (named.isNotEmpty()) return named.singleOrNull()?.second
+        val aliases = COMMON_APP_ALIASES[query].orEmpty()
+        val known = choices.filter { (label, pkg) ->
+            aliases.any { label.equals(it, true) || pkg.equals(it, true) }
         }
+        if (known.isNotEmpty()) return known.singleOrNull()?.second
+        if (query.length < 2) return null
+        return choices.singleOrNull { (label, pkg) -> label.contains(query, true) || pkg.contains(query, true) }?.second
+    }
 
-        // 2. Fuzzy match installed launcher apps (including common bilingual aliases)
-        val apps = queryLauncherApps(context)
-        val q = clean.lowercase()
-        val aliases = COMMON_APP_ALIASES[q].orEmpty().map { it.lowercase() }
-        val allTerms = listOf(q) + aliases
+    internal fun resolveLaunchPackage(context: Context, target: String): String? = runCatching {
+        val clean = target.trim()
+        if (clean.isEmpty()) return null
+        val pm = context.packageManager
+        if (pm.getLaunchIntentForPackage(clean)?.component?.packageName == clean) return clean
+        uniquePackage(clean, queryLauncherApps(context))
+    }.getOrNull()
 
-        val matched = apps.firstOrNull { (label, pkg) ->
-            allTerms.any { t -> label.equals(t, ignoreCase = true) || pkg.equals(t, ignoreCase = true) }
-        } ?: apps.firstOrNull { (label, pkg) ->
-            allTerms.any { t -> label.lowercase().startsWith(t) || pkg.lowercase().contains(t) }
-        } ?: apps.firstOrNull { (label, pkg) ->
-            allTerms.any { t -> label.lowercase().contains(t) || pkg.lowercase().contains(t) }
-        } ?: error("未在已安装应用中找到「$clean」，可先调用 device_list_apps 查看可用应用。")
+    internal fun appLabel(context: Context, pkg: String): String {
+        val pm = context.packageManager
+        return runCatching {
+            reviewLine(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString())
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: pkg
+    }
 
-        val launchIntent = pm.getLaunchIntentForPackage(matched.second)
-            ?: error("应用 ${matched.first} (${matched.second}) 无法直接启动")
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(launchIntent)
-        "已打开应用：${matched.first} (${matched.second})"
+    /** Labels and model-supplied targets must not introduce extra rows or change the text direction. */
+    internal fun reviewLine(value: String, limit: Int = 64): String {
+        val line = value.replace(Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+"), " ").trim()
+        if (line.length <= limit) return line
+        var end = limit - 1
+        if (end > 0 && line[end - 1].isHighSurrogate()) end--
+        return line.take(end).trimEnd() + "…"
+    }
+
+    internal fun launchApp(context: Context, pkg: String, authorized: () -> Boolean): Result<String> = runCatching {
+        val pm = context.packageManager
+        val intent = pm.getLaunchIntentForPackage(pkg)
+        check(intent != null && intent.component?.packageName == pkg) { context.taskResources.getString(R.string.launch_unresolved) }
+        val label = appLabel(context, pkg)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        check(authorized()) { context.taskResources.getString(R.string.task_blocked) }
+        context.startActivity(intent)
+        context.taskResources.getString(R.string.launch_requested, label, pkg)
     }
 
     fun openConnectivityPanel(context: Context, panel: String): Result<String> = runCatching {

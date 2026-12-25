@@ -57,12 +57,24 @@ enum class ProviderType(
 
 @Serializable
 enum class PermissionTemplate(val id: String, val label: String, val summary: String) {
-    STRICT("strict", "严格审核", "所有工具均需人工确认"),
-    BALANCED("balanced", "平衡模式", "只读放行，写入与外发需确认"),
-    TURBO("turbo", "全自动", "常规 Phone Use 自动运行，遇到敏感界面时手动接管");
+    STRICT("strict", "严格审核", "逐项确认有风险的操作"),
+    @kotlinx.serialization.SerialName("BALANCED")
+    ON_DEMAND("on_demand", "按需执行", "敏感或风险不明确的操作需确认"),
+    @kotlinx.serialization.SerialName("TURBO")
+    FULL_ACCESS("full_access", "完全访问", "启用后不再逐项询问，系统限制和人工接管仍有效");
+
+    /** A default or a deserialized session must never silently enable full access. */
+    fun safeDefault() = if (this == FULL_ACCESS) STRICT else this
 
     companion object {
-        fun fromId(id: String?): PermissionTemplate = entries.firstOrNull { it.id == id } ?: STRICT
+        fun fromId(id: String?): PermissionTemplate = when (id) {
+            null, ON_DEMAND.id -> ON_DEMAND
+            else -> STRICT
+        }
+
+        // Legacy source aliases for callers of the 1.0.1 policy.
+        val BALANCED get() = ON_DEMAND
+        val TURBO get() = FULL_ACCESS
     }
 }
 
@@ -96,10 +108,17 @@ data class ApiKeyCard(
     val budgetLimitUsd: Double? = null,
     val spentUsd: Double = 0.0,
     val blockWhenBudgetExceeded: Boolean = true,
+    val budgetResetAtMs: Long = 0L,
+    val carriedSpendUsd: Double? = null,
+    // Rebuilt from the ledger, just for requests since the last budget reset.
+    @kotlinx.serialization.Transient val unresolvedSpend: PriceState? = null,
     val availableModels: List<String> = provider.defaultModels,
     val selectedModelId: String = provider.defaultModels.firstOrNull() ?: "",
     val createdAtMs: Long = System.currentTimeMillis(),
 ) {
+    internal fun sameConnection(other: ApiKeyCard): Boolean =
+        id == other.id && provider == other.provider && baseUrl == other.baseUrl && encryptedApiKey == other.encryptedApiKey
+
     internal fun matchesEndpoint(targetProvider: ProviderType, targetUrl: String): Boolean =
         provider == targetProvider &&
             provider.normalizeModelEndpoint(baseUrl) == targetProvider.normalizeModelEndpoint(targetUrl)
@@ -132,6 +151,7 @@ data class ModelPricing(
     val supportsReasoning: Boolean = false,
     val supportsTools: Boolean = true,
     val isCustomOverride: Boolean = false,
+    val cardId: String? = null,
 )
 
 @Serializable
@@ -139,6 +159,7 @@ data class PricingCatalogSnapshot(
     val updatedAtMs: Long = 0L,
     val source: String = "builtin-offline",
     val models: Map<String, ModelPricing> = emptyMap(),
+    val aliases: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -188,7 +209,11 @@ data class McpServerConfig(
     val disabledTools: Set<String> = emptySet(),
     val lastSyncMs: Long? = null,
     val lastError: String? = null,
-)
+) {
+    internal fun sameDiscoveryTarget(other: McpServerConfig): Boolean =
+        !isBuiltIn && !other.isBuiltIn && id == other.id && url == other.url &&
+            encryptedBearerToken == other.encryptedBearerToken && archiveId == other.archiveId
+}
 
 @Serializable
 enum class McpArchiveRuntime(val label: String) {
@@ -244,6 +269,12 @@ data class ToolCallRecord(
     val running: Boolean = false,
     val awaitingApproval: Boolean = false,
     val deniedByUser: Boolean = false,
+    val source: String = "",
+    val startedAtMs: Long = 0L,
+    val finishedAtMs: Long = 0L,
+    val needsVerification: Boolean = false,
+    val resultChars: Int = 0,
+    val problem: String = "",
 )
 
 @Serializable
@@ -254,6 +285,10 @@ data class TurnUsageStats(
     val cacheWriteTokens: Int = 0,
     val reasoningTokens: Int = 0,
     val costUsd: Double = 0.0,
+    val pendingPricing: Boolean = false,
+    val subscription: Boolean = false,
+    val unknownTokens: Boolean = false,
+    val unknownCost: Boolean = false,
 ) {
     val totalInputTokens: Int
         get() = inputTokens + cacheReadTokens + cacheWriteTokens
@@ -283,6 +318,21 @@ data class UsageRecord(
     val cacheReadTokens: Int = 0,
     val cacheWriteTokens: Int = 0,
     val costUsd: Double = 0.0,
+    val reasoningTokens: Int = 0,
+    val turnId: String = "",
+    val attempt: Int = 0,
+    val round: Int = 0,
+    val durationMs: Long = 0,
+    val source: CallSource = CallSource.API,
+    val billing: Billing = Billing.API,
+    val state: RequestState = RequestState.COMPLETED,
+    val measurement: Measurement = Measurement.LEGACY,
+    val priceState: PriceState = if (costUsd > 0.0) PriceState.ESTIMATED else PriceState.PENDING,
+    val priceVersionMs: Long = 0,
+    val priceSource: String = "",
+    val equivalentUsd: Double? = null,
+    val legacyCostUsd: Double? = null,
+    val parentTurnId: String? = null,
 ) {
     val totalTokens: Int
         get() = inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens
@@ -312,6 +362,12 @@ data class ChatMessage(
     val id: String,
     val role: MessageRole,
     val content: String = "",
+    val turnId: String? = null,
+    val elapsedMs: Long = 0L,
+    val recipientId: String? = null,
+    val computerThread: String? = null,
+    val computerCursor: String? = null,
+    val mentionIds: List<String> = emptyList(),
     val thinking: String = "",
     val toolCalls: List<ToolCallRecord> = emptyList(),
     val attachments: List<ChatAttachment> = emptyList(),
@@ -319,6 +375,9 @@ data class ChatMessage(
     val modelId: String? = null,
     val provider: ProviderType? = null,
     val timestampMs: Long = System.currentTimeMillis(),
+    val approvedMedia: Set<String> = emptySet(),
+    // The exact localized prefix generated for chips. Typed @mentions always stay in content.
+    val mentionPrefix: String = "",
 )
 
 @Serializable
@@ -414,15 +473,22 @@ object ThinkingTierCatalog {
             )
         }
 
-    fun resolveTiers(
+    fun configuredTiers(
         provider: ProviderType?,
         modelId: String,
         customMap: Map<String, List<ThinkingTier>>,
     ): List<ThinkingTier> {
-        val key = profileKeyFor(provider, modelId)
-        val custom = customMap[key]
-        return if (custom != null && custom.size >= 2) custom else defaultTiersFor(provider, modelId)
+        val custom = customMap[profileKeyFor(provider, modelId)].orEmpty()
+            .filter { it.id.isNotBlank() && it.label.isNotBlank() && it.wireValue.isNotBlank() }
+            .distinctBy { it.id.lowercase() }.distinctBy { it.wireValue.trim().lowercase() }.take(8)
+        return custom.ifEmpty { defaultTiersFor(provider, modelId) }
     }
+
+    fun resolveTiers(
+        provider: ProviderType?,
+        modelId: String,
+        customMap: Map<String, List<ThinkingTier>>,
+    ): List<ThinkingTier> = ThinkingParameters.supported(provider, modelId, configuredTiers(provider, modelId, customMap))
 
     fun resolveActiveTier(
         tiers: List<ThinkingTier>,
@@ -430,7 +496,7 @@ object ThinkingTierCatalog {
         fallbackLevel: ThinkingLevel,
     ): ThinkingTier {
         if (tiers.isEmpty()) {
-            return ThinkingTier("auto", fallbackLevel.label, fallbackLevel.name.lowercase(), fallbackLevel.description)
+            return ThinkingTier("auto", ThinkingLevel.AUTO.label, "auto", ThinkingLevel.AUTO.description)
         }
         val clean = selectedWire.trim()
         if (clean.isNotEmpty()) {
@@ -460,6 +526,7 @@ object ThinkingTierCatalog {
         provider: ProviderType, modelId: String, customJson: String, session: ChatSession,
     ): Pair<ThinkingLevel, String> {
         val tiers = resolveTiers(provider, modelId, decodeCustomMap(customJson))
+        if (tiers.isEmpty()) return ThinkingLevel.AUTO to ""
         val tier = resolveActiveTier(tiers, session.thinkingTierWire, session.thinkingLevel)
         return toLegacyLevel(tier, tiers.indexOf(tier), tiers.size) to tier.wireValue
     }
@@ -506,6 +573,21 @@ data class ChatSession(
     val id: String,
     val title: String = "新会话",
     val groupName: String = "",
+    val folderId: String? = null,
+    val archived: Boolean = false,
+    val trashedAtMs: Long? = null,
+    // A branch is a peer of its root. A subtask has a parent and is read-only.
+    val branchRootId: String? = null,
+    val forkMessageId: String? = null,
+    val forkedAtMs: Long = 0L,
+    val lastOpenedMs: Long = 0L,
+    val draft: SessionDraft = SessionDraft(),
+    val scroll: ReadingPosition? = null,
+    val execution: ExecutionLimits = ExecutionLimits(),
+    val remoteDeviceId: String? = null,
+    val remoteThreadId: String? = null,
+    val remotePendingTurn: String? = null,
+    val remoteAccountId: String? = null,
     val tags: List<String> = emptyList(),
     val isPinned: Boolean = false,
     val parentSessionId: String? = null,
@@ -518,6 +600,10 @@ data class ChatSession(
     val thinkingLevel: ThinkingLevel = ThinkingLevel.AUTO,
     val thinkingTierWire: String = "",
     val permissionTemplate: PermissionTemplate = PermissionTemplate.STRICT,
+    /** null only exists on the wire for a pre-1.0.2 session, never means "all". */
+    val coreTools: Set<String>? = null,
+    val permissionRevision: Long = 0L,
+    val migratedPermissions: Boolean = false,
     val sessionApprovedTools: Set<String> = emptySet(),
     val toolPermissionOverrides: Map<String, ToolPermissionOverride> = emptyMap(),
     val messages: List<ChatMessage> = emptyList(),
@@ -526,6 +612,9 @@ data class ChatSession(
     val totalCacheReadTokens: Int = 0,
     val totalOutputTokens: Int = 0,
     val compactedSummary: String = "",
+    val compactedThroughId: String? = null,
+    // Older sessions predate the distinction between a suggested title and a user-supplied one.
+    val automaticTitle: Boolean? = null,
     val updatedAtMs: Long = System.currentTimeMillis(),
 ) {
     val sessionCacheHitRate: Float
@@ -543,10 +632,19 @@ data class ContextBreakdown(
     val historyTokens: Int = 0,
     val toolOutputTokens: Int = 0,
     val contextWindow: Int = 128_000,
+    val memoryTokens: Int = 0,
+    val attachmentTokens: Int = 0,
+    val imageParts: Int = 0,
+    val assumedWindow: Boolean = false,
 ) {
     val usedTokens: Int
-        get() = systemTokens + skillsTokens + mcpSchemaTokens + historyTokens + toolOutputTokens
+        get() = systemTokens + skillsTokens + mcpSchemaTokens + historyTokens + toolOutputTokens + memoryTokens + attachmentTokens
 
+    /** Geometry is bounded, but the label must reveal overflows and unknown limits. */
     val usageRatio: Float
         get() = if (contextWindow <= 0) 0f else (usedTokens.toFloat() / contextWindow.toFloat()).coerceIn(0f, 1f)
+
+    val estimatedPercent: Int?
+        get() = if (contextWindow <= 0) null
+        else ((usedTokens * 100L + contextWindow / 2L) / contextWindow).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 }

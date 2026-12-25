@@ -65,7 +65,9 @@ object PricingCalculator {
                 val reasoning = obj["reasoning"]?.jsonPrimitive?.booleanOrNull ?: false
                 val toolCall = obj["tool_call"]?.jsonPrimitive?.booleanOrNull ?: true
 
-                result[modelId] = ModelPricing(
+                if (listOf(input, output, cacheRead, cacheWrite).any { !it.isFinite() || it < 0.0 }) continue
+                val key = if (modelId !in result) modelId else priceKey(provKey, modelId, null)
+                result[key] = ModelPricing(
                     modelId = modelId,
                     providerId = provKey,
                     displayName = name,
@@ -109,7 +111,13 @@ object PricingCalculator {
     ).associateBy { it.modelId }
 }
 
-class ModelPricingRepository(context: Context) {
+class ModelPricingRepository private constructor(context: Context) {
+    companion object {
+        @Volatile private var instance: ModelPricingRepository? = null
+        fun get(context: Context) = instance ?: synchronized(this) {
+            instance ?: ModelPricingRepository(context.applicationContext).also { instance = it }
+        }
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -126,15 +134,17 @@ class ModelPricingRepository(context: Context) {
     private val _catalog = MutableStateFlow(loadInitialCatalog())
     val catalog: StateFlow<PricingCatalogSnapshot> = _catalog.asStateFlow()
 
-    fun lookup(modelId: String): ModelPricing? {
-        val map = _catalog.value.models
-        map[modelId]?.let { return it }
-        // Fuzzy prefix / suffix fallback (e.g. "models/gemini-2.5-pro" or dated snapshots)
-        val clean = modelId.removePrefix("models/").trim()
-        map[clean]?.let { return it }
-        return map.entries.firstOrNull { (k, _) ->
-            clean.startsWith(k) || k.startsWith(clean)
-        }?.value
+    fun lookup(modelId: String, provider: ProviderType? = null, cardId: String? = null): ModelPricing? =
+        if (provider == null) _catalog.value.models[modelId.trim()] else _catalog.value.exactPrice(provider, modelId, cardId)
+
+    @Synchronized
+    fun setAlias(card: ApiKeyCard, modelId: String, catalogId: String) {
+        val key = priceKey(card.provider.id, modelId.trim(), card.id)
+        val snapshot = _catalog.value
+        val aliases = if (catalogId.isBlank()) snapshot.aliases - key else snapshot.aliases + (key to catalogId.trim())
+        val next = snapshot.copy(aliases = aliases, updatedAtMs = System.currentTimeMillis())
+        saveCatalog(next)
+        _catalog.value = next
     }
 
     suspend fun syncFromModelsDev(): Result<Int> = withContext(Dispatchers.IO) {
@@ -157,12 +167,13 @@ class ModelPricingRepository(context: Context) {
             merged.putAll(parsed)
             _catalog.value.models.values
                 .filter { it.isCustomOverride }
-                .forEach { merged[it.modelId] = it }
+                .forEach { merged[priceKey(it.providerId, it.modelId, it.cardId)] = it }
 
             val snapshot = PricingCatalogSnapshot(
                 updatedAtMs = System.currentTimeMillis(),
                 source = "models.dev",
                 models = merged,
+                aliases = _catalog.value.aliases,
             )
             saveCatalog(snapshot)
             _catalog.value = snapshot
@@ -170,6 +181,7 @@ class ModelPricingRepository(context: Context) {
         }
     }
 
+    @Synchronized
     fun setModelOverride(
         modelId: String,
         inputPerMillion: Double,
@@ -178,8 +190,10 @@ class ModelPricingRepository(context: Context) {
         cacheWritePerMillion: Double? = null,
         contextWindow: Int? = null,
         providerId: String = "custom",
+        cardId: String? = null,
     ): ModelPricing {
-        val existing = lookup(modelId)
+        require(modelId.isNotBlank() && inputPerMillion.isFinite() && outputPerMillion.isFinite())
+        val existing = lookup(modelId)?.takeIf { it.providerId == providerId }
         val updated = ModelPricing(
             modelId = modelId.trim(),
             providerId = existing?.providerId ?: providerId,
@@ -194,11 +208,11 @@ class ModelPricingRepository(context: Context) {
             maxOutput = existing?.maxOutput ?: 16_384,
             supportsReasoning = existing?.supportsReasoning ?: false,
             supportsTools = existing?.supportsTools ?: true,
-            isCustomOverride = true,
+            isCustomOverride = true, cardId = cardId,
         )
 
         val nextMap = LinkedHashMap(_catalog.value.models)
-        nextMap[updated.modelId] = updated
+        nextMap[priceKey(updated.providerId, updated.modelId, cardId)] = updated
         val nextSnap = _catalog.value.copy(
             updatedAtMs = System.currentTimeMillis(),
             models = nextMap,
@@ -225,8 +239,13 @@ class ModelPricingRepository(context: Context) {
     }
 
     private fun saveCatalog(snapshot: PricingCatalogSnapshot) {
-        runCatching {
-            cacheFile.writeText(json.encodeToString(snapshot))
+        val tmp = File.createTempFile("pricing", ".tmp", cacheFile.parentFile)
+        try {
+            tmp.writeText(json.encodeToString(snapshot))
+            java.nio.file.Files.move(tmp.toPath(), cacheFile.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            tmp.delete()
         }
     }
 }

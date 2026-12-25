@@ -22,8 +22,11 @@ data class VaultSnapshot(
     val mcpServers: List<McpServerConfig> = emptyList(),
     val mcpArchives: List<ManagedMcpArchive> = emptyList(),
     val sessions: List<ChatSession> = emptyList(),
+    val folders: List<ConversationFolder> = emptyList(),
+    val editBehavior: EditBehavior = EditBehavior.ASK,
     val activeSessionId: String? = null,
     val usageRecords: List<UsageRecord> = emptyList(),
+    val ledgerVersion: Int = 0,
     val webSearchProvider: String = "auto", // "auto", "tavily", "brave"
     val webSearchApiKeyEncrypted: String = "",
     val webSearchKeyHint: String = "",
@@ -32,14 +35,14 @@ data class VaultSnapshot(
         get() = apiCards.firstOrNull { it.id == activeCardId } ?: apiCards.firstOrNull()
 
     val activeSession: ChatSession?
-        get() = sessions.firstOrNull { it.id == activeSessionId } ?: sessions.firstOrNull()
+        get() = sessions.firstOrNull { it.id == activeSessionId && it.visible }
+            ?: sessions.firstOrNull { it.visible && !it.isSubSession }
 
     fun resolveSessionCard(session: ChatSession?): ApiKeyCard? {
+        if (session?.remoteDeviceId != null) return null
         val boundId = session?.boundCardId
-        if (!boundId.isNullOrBlank()) {
-            apiCards.firstOrNull { it.id == boundId }?.let { return it }
-        }
-        return activeCard
+        if (!boundId.isNullOrBlank()) return apiCards.firstOrNull { it.id == boundId }
+        return activeCard.takeIf { session == null || session.messages.isEmpty() }
     }
 }
 
@@ -63,6 +66,9 @@ class VaultRepository internal constructor(
         }
 
         const val BUILTIN_CORE_MCP_ID = "moonswell_core"
+        // Logical catalog keys. DeviceGalleryManager maps them to this OS version at request time.
+        const val PERM_MEDIA_IMAGES = "android.permission.READ_MEDIA_IMAGES"
+        const val PERM_MEDIA_VIDEO = "android.permission.READ_MEDIA_VIDEO"
         const val PERM_ACCESSIBILITY_PHONE_USE = "moonswell.permission.ACCESSIBILITY_PHONE_USE"
         private const val LEGACY_CORE_MCP_ID = "moonflow_core"
         private const val LEGACY_PHONE_USE_PERMISSION = "moonflow.permission.ACCESSIBILITY_PHONE_USE"
@@ -199,7 +205,7 @@ class VaultRepository internal constructor(
                 ),
                 McpToolInfo(
                     name = "phone_screenshot",
-                    description = "静默截取当前手机画面供多模态视觉模型分析界面（仅控件树缺失时兜底使用）",
+                    description = "在获准时截取当前屏幕供视觉模型分析，仅在控件树无法提供所需信息时使用",
                     inputSchemaJson = """{"type":"object","properties":{}}""",
                     riskLevel = ToolRiskLevel.READ_ONLY,
                     requiredAndroidPermission = PERM_ACCESSIBILITY_PHONE_USE,
@@ -207,14 +213,14 @@ class VaultRepository internal constructor(
                 ),
                 McpToolInfo(
                     name = "phone_tap_text",
-                    description = "按控件文本或无障碍描述直接精准查找并点击（免算坐标，默认附带点击后的最新控件树）",
+                    description = "按控件文字或无障碍描述查找并点击",
                     inputSchemaJson = """
                         {
                           "type": "object",
                           "properties": {
                             "query": { "type": "string", "description": "目标按钮的文本或描述关键词，如「搜索」「发送」" },
                             "occurrence": { "type": "integer", "description": "若有多个匹配项，点击第几个（默认 1）" },
-                            "include_ui_after": { "type": "boolean", "description": "动作后是否自动附带新界面精简控件树，默认 true" }
+                            "include_ui_after": { "type": "boolean", "description": "请求返回操作后的界面摘要，需另有读屏授权且页面允许读取。默认 true" }
                           },
                           "required": ["query"]
                         }
@@ -225,7 +231,7 @@ class VaultRepository internal constructor(
                 ),
                 McpToolInfo(
                     name = "phone_tap",
-                    description = "带流体光标动画点击屏幕指定坐标 (x, y)（默认附带点击后的最新控件树）",
+                    description = "点击屏幕指定坐标 (x, y)",
                     inputSchemaJson = """
                         {
                           "type": "object",
@@ -233,7 +239,7 @@ class VaultRepository internal constructor(
                             "x": { "type": "number", "description": "屏幕物理 X 坐标" },
                             "y": { "type": "number", "description": "屏幕物理 Y 坐标" },
                             "label": { "type": "string", "description": "可选目标按钮名称（用于悬浮浮标提示）" },
-                            "include_ui_after": { "type": "boolean", "description": "动作后是否自动附带新界面精简控件树，默认 true" }
+                            "include_ui_after": { "type": "boolean", "description": "请求返回操作后的界面摘要，需另有读屏授权且页面允许读取。默认 true" }
                           },
                           "required": ["x", "y"]
                         }
@@ -244,7 +250,7 @@ class VaultRepository internal constructor(
                 ),
                 McpToolInfo(
                     name = "phone_swipe",
-                    description = "带彗星拖尾动画从起点滑动至终点（翻页/滚动/下拉，默认附带新控件树）",
+                    description = "从起点滑动至终点，可用于翻页、滚动或下拉",
                     inputSchemaJson = """
                         {
                           "type": "object",
@@ -254,7 +260,7 @@ class VaultRepository internal constructor(
                             "end_x": { "type": "number", "description": "终点 X" },
                             "end_y": { "type": "number", "description": "终点 Y" },
                             "duration_ms": { "type": "integer", "description": "滑动时长毫秒，默认 380" },
-                            "include_ui_after": { "type": "boolean", "description": "动作后是否自动附带新界面精简控件树，默认 true" }
+                            "include_ui_after": { "type": "boolean", "description": "请求返回操作后的界面摘要，需另有读屏授权且页面允许读取。默认 true" }
                           },
                           "required": ["start_x", "start_y", "end_x", "end_y"]
                         }
@@ -265,13 +271,13 @@ class VaultRepository internal constructor(
                 ),
                 McpToolInfo(
                     name = "phone_type_text",
-                    description = "向当前聚焦输入框直接填入中英文文本（默认附带最新控件树）",
+                    description = "向当前聚焦的输入框填入文字",
                     inputSchemaJson = """
                         {
                           "type": "object",
                           "properties": {
                             "text": { "type": "string", "description": "要输入的文本内容" },
-                            "include_ui_after": { "type": "boolean", "description": "动作后是否自动附带新界面精简控件树，默认 true" }
+                            "include_ui_after": { "type": "boolean", "description": "请求返回操作后的界面摘要，需另有读屏授权且页面允许读取。默认 true" }
                           },
                           "required": ["text"]
                         }
@@ -282,7 +288,7 @@ class VaultRepository internal constructor(
                 ),
                 McpToolInfo(
                     name = "phone_global_action",
-                    description = "执行返回 / 桌面 / 多任务 / 下拉通知 / 快捷开关面板系统动作（默认附带新控件树）",
+                    description = "执行返回、回到桌面、查看最近任务或打开通知与快捷设置面板等系统操作",
                     inputSchemaJson = """
                         {
                           "type": "object",
@@ -292,7 +298,7 @@ class VaultRepository internal constructor(
                               "enum": ["back", "home", "recents", "notifications", "quick_settings"],
                               "description": "系统全局动作"
                             },
-                            "include_ui_after": { "type": "boolean", "description": "动作后是否自动附带新界面精简控件树，默认 true" }
+                            "include_ui_after": { "type": "boolean", "description": "请求返回操作后的界面摘要，需另有读屏授权且页面允许读取。默认 true" }
                           },
                           "required": ["action"]
                         }
@@ -303,13 +309,13 @@ class VaultRepository internal constructor(
                 ),
                 McpToolInfo(
                     name = "phone_wait",
-                    description = "等待页面加载完成并返回最新精简控件树",
+                    description = "等待指定时间以便页面加载",
                     inputSchemaJson = """
                         {
                           "type": "object",
                           "properties": {
                             "wait_ms": { "type": "integer", "description": "等待毫秒数 200–6000，默认 1200" },
-                            "include_ui_after": { "type": "boolean", "description": "等待后是否附带新界面精简控件树，默认 true" }
+                            "include_ui_after": { "type": "boolean", "description": "请求返回等待后的界面摘要，需另有读屏授权且页面允许读取。默认 true" }
                           }
                         }
                     """.trimIndent(),
@@ -319,12 +325,12 @@ class VaultRepository internal constructor(
                 ),
                 McpToolInfo(
                     name = "phone_request_user_handoff",
-                    description = "暂停自动操作并弹出柔和提示条，请用户手动输入密码、短信验证码、人机验证、登录或支付确认；用户完成后点击「继续」自动返回最新界面并继续任务，绝不直接中断会话",
+                    description = "暂停 Phone Use，让用户在获准的应用内手动操作，完成后从胶囊交还控制。不要索取密码或验证码，也不要假定操作成功。",
                     inputSchemaJson = """
                         {
                           "type": "object",
                           "properties": {
-                            "instruction": { "type": "string", "description": "向用户展示的简明中文提示，例如「请输入支付密码或完成验证码验证，完成后点击继续」" },
+                            "instruction": { "type": "string", "description": "用用户的语言简述需要手动完成的步骤，不要要求用户在聊天中发送敏感信息。" },
                             "reason": {
                               "type": "string",
                               "enum": ["password", "payment", "captcha", "otp", "login", "confirm", "other"],
@@ -429,7 +435,7 @@ class VaultRepository internal constructor(
                         }
                     """.trimIndent(),
                     riskLevel = ToolRiskLevel.READ_ONLY,
-                    requiredAndroidPermission = "android.permission.READ_MEDIA_IMAGES",
+                    requiredAndroidPermission = PERM_MEDIA_IMAGES,
                     category = ToolCategory.GALLERY,
                 ),
                 McpToolInfo(
@@ -442,14 +448,14 @@ class VaultRepository internal constructor(
                             "media_refs": {
                               "type": "array",
                               "items": { "type": "string" },
-                              "description": "来自 gallery_search_media 的 media_ref 列表，如 [\"image:1024\", \"video:2048\"]"
+                              "description": "来自本轮 gallery_search_media 的 1 至 6 个 media_ref，如 [\"image:1024\", \"video:2048\"]"
                             }
                           },
                           "required": ["media_refs"]
                         }
                     """.trimIndent(),
                     riskLevel = ToolRiskLevel.READ_ONLY,
-                    requiredAndroidPermission = "android.permission.READ_MEDIA_IMAGES",
+                    requiredAndroidPermission = PERM_MEDIA_IMAGES,
                     category = ToolCategory.GALLERY,
                 ),
                 // --- Notifications ---
@@ -557,7 +563,7 @@ class VaultRepository internal constructor(
                         {
                           "type": "object",
                           "properties": {
-                            "query": { "type": "string", "description": "可选检索关键词（匹配标题、标签或正文）" },
+                            "query": { "type": "string", "description": "可选检索关键词（匹配 ID、标题或标签）" },
                             "category": { "type": "string", "description": "可选分类：preference / project / person / fact / workflow / custom" }
                           }
                         }
@@ -682,7 +688,7 @@ class VaultRepository internal constructor(
                 ),
                 McpToolInfo(
                     name = "mcp_list_managed_archives",
-                    description = "查看本地私有目录中已拉取保管的 GitHub MCP 仓库清单与桥接配置",
+                    description = "列出已归档的 GitHub MCP 仓库、运行方式和登记状态",
                     inputSchemaJson = """{"type":"object","properties":{}}""",
                     riskLevel = ToolRiskLevel.READ_ONLY,
                     category = ToolCategory.PLUGIN,
@@ -786,7 +792,6 @@ class VaultRepository internal constructor(
             encryptedApiKey = encryptedKey,
             keyHint = hint,
             budgetLimitUsd = budgetLimitUsd?.takeIf { it > 0.0 },
-            spentUsd = currentCard?.spentUsd ?: 0.0,
             blockWhenBudgetExceeded = blockWhenExceeded,
             availableModels = if (activeModel.isNotBlank() && activeModel !in modelsList) {
                 listOf(activeModel) + modelsList
@@ -799,12 +804,18 @@ class VaultRepository internal constructor(
 
         val saved = mutate { cur ->
             val updatedList = if (cur.apiCards.any { it.id == card.id }) {
-                cur.apiCards.map { if (it.id == card.id) card else it }
+                // Ledger updates can arrive while the credential is being encrypted.
+                cur.apiCards.map {
+                    if (it.id == card.id) card.copy(
+                        spentUsd = it.spentUsd, budgetResetAtMs = it.budgetResetAtMs,
+                        carriedSpendUsd = it.carriedSpendUsd, unresolvedSpend = it.unresolvedSpend,
+                    ) else it
+                }
             } else {
                 listOf(card) + cur.apiCards
             }
             val nextSessions = cur.sessions.map { s ->
-                if (s.id == cur.activeSessionId && s.boundCardId == null && s.messages.isEmpty()) {
+                if (s.id == cur.activeSessionId && s.boundCardId == null && s.remoteDeviceId == null && s.messages.isEmpty()) {
                     s.copy(boundCardId = card.id, boundModelId = card.selectedModelId)
                 } else s
             }
@@ -814,7 +825,7 @@ class VaultRepository internal constructor(
                 sessions = nextSessions,
             )
         }
-        return card.takeIf { saved }
+        return if (saved) _state.value.apiCards.firstOrNull { it.id == card.id } else null
     }
 
     fun selectActiveCard(cardId: String, modelId: String? = null) {
@@ -831,56 +842,77 @@ class VaultRepository internal constructor(
         }
     }
 
-    fun updateCardModels(cardId: String, fetchedModels: List<String>) {
-        if (fetchedModels.isEmpty()) return
-        mutate { cur ->
-            cur.copy(
-                apiCards = cur.apiCards.map { c ->
-                    if (c.id == cardId) {
-                        val selected = if (c.selectedModelId in fetchedModels) c.selectedModelId else fetchedModels.first()
-                        c.copy(availableModels = fetchedModels, selectedModelId = selected)
-                    } else c
-                },
+    /** A late response cannot replace a list belonging to an edited or deleted connection. */
+    fun updateCardModels(cardId: String, fetchedModels: List<String>, requested: ApiKeyCard? = null): Boolean {
+        val models = fetchedModels.filter(String::isNotBlank).distinct()
+        if (models.isEmpty()) return false
+        var applied = false
+        val saved = mutate { cur ->
+            val card = cur.apiCards.firstOrNull { it.id == cardId } ?: return@mutate cur
+            if (requested != null && !card.sameConnection(requested)) return@mutate cur
+            val selected = card.selectedModelId.takeIf { it in models } ?: models.first()
+            applied = true
+            cur.copy(apiCards = cur.apiCards.map {
+                if (it.id == cardId) it.copy(availableModels = models, selectedModelId = selected) else it
+            })
+        }
+        return applied && saved
+    }
+
+    /**
+     * usageRecords is a projection of SQLite after migration, never serialized with subsequent edits.
+     * Price updates publish a new view without synchronously rewriting conversation history.
+     */
+    internal fun publishUsage(records: List<UsageRecord>, migrating: Boolean) {
+        // Group long histories on the ledger dispatcher without holding the edit lock.
+        val costs = records.filter { it.turnId.isNotBlank() }.groupBy { it.turnId }
+        val perCard = records.groupBy { it.cardId }
+        synchronized(this) {
+            val current = _state.value
+            val next = current.copy(
+                usageRecords = records,
+                ledgerVersion = 1,
+                apiCards = current.apiCards.map { it.reconcileSpend(perCard[it.id].orEmpty()) },
+                sessions = current.sessions.map { it.reconcileCosts(costs, checkLegacy = migrating) },
             )
-        }
-    }
-
-    fun recordTurnUsage(
-        card: ApiKeyCard,
-        modelId: String,
-        sessionId: String,
-        usage: TurnUsageStats,
-    ) {
-        val record = UsageRecord(
-            id = "u_${UUID.randomUUID().toString().take(10)}",
-            timestampMs = System.currentTimeMillis(),
-            cardId = card.id,
-            cardLabel = card.label,
-            provider = card.provider,
-            modelId = modelId,
-            sessionId = sessionId,
-            inputTokens = usage.inputTokens,
-            outputTokens = usage.outputTokens,
-            cacheReadTokens = usage.cacheReadTokens,
-            cacheWriteTokens = usage.cacheWriteTokens,
-            costUsd = usage.costUsd,
-        )
-        mutate { cur ->
-            val updatedCards = if (usage.costUsd > 0.0) {
-                cur.apiCards.map { c ->
-                    if (c.id == card.id) c.copy(spentUsd = c.spentUsd + usage.costUsd) else c
+            if (migrating && current.ledgerVersion == 0) {
+                check(!migrationPending && !current.hasLegacySecrets())
+                if (current.usageRecords.isNotEmpty() || current.apiCards.isNotEmpty()) {
+                    storage.protectMigrationSource(json.encodeToString(current))
                 }
-            } else cur.apiCards
-            val updatedLedger = (cur.usageRecords + record).takeLast(10_000)
-            cur.copy(apiCards = updatedCards, usageRecords = updatedLedger)
+                storage.save(json.encodeToString(next.copy(usageRecords = emptyList())))
+            }
+            _state.value = next
         }
     }
 
-    fun resetCardSpend(cardId: String) {
-        mutate { cur ->
+    /** Exactly one transition RUNNING -> final, serialized by the ledger. Avoid re-grouping all
+     * historical requests on every single in-flight step. Full repricing always rebuilds balances. */
+    @Synchronized
+    internal fun publishAttempt(records: List<UsageRecord>, item: UsageRecord) {
+        val cur = _state.value
+        val settled = item.state != RequestState.RUNNING
+        val cards = if (settled && item.billing == Billing.API) {
+            cur.apiCards.map { it.withSettledAttempt(item) }
+        } else cur.apiCards
+        // A stop may have committed a partial response before the transport's final usage arrived.
+        val sessions = if (settled && item.turnId.isNotBlank() &&
+            cur.sessions.any { it.id == item.sessionId && it.messages.lastOrNull()?.turnId == item.turnId }) {
+            val costs = mapOf(item.turnId to records.filter { it.turnId == item.turnId })
+            cur.sessions.map { it.reconcileCosts(costs) }
+        } else cur.sessions
+        _state.value = cur.copy(usageRecords = records, apiCards = cards, sessions = sessions)
+    }
+
+    internal fun reportLedgerError() {
+        notices.trySend(R.string.vault_save_failed)
+    }
+
+    fun resetCardSpend(cardId: String): Boolean {
+        return mutate { cur ->
             cur.copy(
                 apiCards = cur.apiCards.map { c ->
-                    if (c.id == cardId) c.copy(spentUsd = 0.0) else c
+                    if (c.id == cardId) c.copy(spentUsd = 0.0, carriedSpendUsd = 0.0, budgetResetAtMs = System.currentTimeMillis(), unresolvedSpend = null) else c
                 },
             )
         }
@@ -929,24 +961,27 @@ class VaultRepository internal constructor(
         archiveId: String? = null,
     ): McpServerConfig? {
         val current = existingId?.let { id -> _state.value.mcpServers.firstOrNull { it.id == id } }
+        if (current?.isBuiltIn == true || existingId == BUILTIN_CORE_MCP_ID) return null
         val cleanToken = plainBearerToken?.trim().orEmpty()
         val encrypted = if (cleanToken.isNotEmpty()) {
             encryptCredential(cleanToken) ?: return null
         } else {
             current?.takeIf { it.url == url.trim() }?.encryptedBearerToken.orEmpty()
         }
+        val unchanged = current?.takeIf { it.url == url.trim() && it.encryptedBearerToken == encrypted &&
+            (archiveId == null || archiveId == it.archiveId) }
         val cfg = McpServerConfig(
             id = existingId ?: "mcp_${UUID.randomUUID().toString().take(8)}",
             name = name.trim().ifBlank { "Remote MCP" },
             url = url.trim(),
             encryptedBearerToken = encrypted,
-            enabled = current?.takeIf { it.url == url.trim() }?.enabled ?: false,
+            enabled = unchanged?.enabled ?: false,
             isBuiltIn = current?.isBuiltIn ?: false,
             archiveId = archiveId ?: current?.archiveId,
-            discoveredTools = current?.discoveredTools ?: emptyList(),
+            discoveredTools = unchanged?.discoveredTools.orEmpty(),
             disabledTools = current?.disabledTools ?: emptySet(),
-            lastSyncMs = current?.lastSyncMs,
-            lastError = current?.lastError,
+            lastSyncMs = unchanged?.lastSyncMs,
+            lastError = unchanged?.lastError,
         )
         val saved = mutate { cur ->
             val next = if (cur.mcpServers.any { it.id == cfg.id }) {
@@ -961,6 +996,7 @@ class VaultRepository internal constructor(
 
     fun registerDeclarativeMcpServer(archive: ManagedMcpArchive): McpServerConfig? {
         val serverId = archive.linkedServerId ?: "mcp_decl_${archive.id.takeLast(8)}"
+        if (serverId == BUILTIN_CORE_MCP_ID) return null
         val tools = archive.declarativeTools.map { spec ->
             McpToolInfo(
                 name = spec.name,
@@ -1005,8 +1041,8 @@ class VaultRepository internal constructor(
     }
 
     @Synchronized
-    fun deleteMcpArchive(archiveId: String) {
-        val target = _state.value.mcpArchives.firstOrNull { it.id == archiveId } ?: return
+    fun deleteMcpArchive(archiveId: String): Boolean {
+        val target = _state.value.mcpArchives.firstOrNull { it.id == archiveId } ?: return false
         val saved = mutate { cur ->
             cur.copy(
                 mcpArchives = cur.mcpArchives.filterNot { it.id == archiveId },
@@ -1016,27 +1052,30 @@ class VaultRepository internal constructor(
         if (saved && archiveRoot != null) {
             com.moonswell.app.harness.GitHubMcpInstaller.deleteArchiveFiles(archiveRoot, target)
         }
+        return saved
     }
 
-    fun updateMcpDiscovery(serverId: String, tools: List<McpToolInfo>?, error: String?) {
-        mutate { cur ->
-            cur.copy(
-                mcpServers = cur.mcpServers.map { s ->
-                    if (s.id == serverId && !s.isBuiltIn) {
-                        s.copy(
-                            discoveredTools = tools ?: s.discoveredTools,
-                            lastSyncMs = if (error == null) System.currentTimeMillis() else s.lastSyncMs,
-                            lastError = error,
-                        )
-                    } else s
-                },
-            )
+    /** Keep the last good list on failure. Never attach a late response to a changed endpoint. */
+    fun updateMcpDiscovery(target: McpServerConfig, tools: List<McpToolInfo>?): Boolean {
+        var matched = false
+        val saved = mutate { cur ->
+            cur.copy(mcpServers = cur.mcpServers.map { server ->
+                if (!server.sameDiscoveryTarget(target)) return@map server
+                matched = true
+                if (tools == null) {
+                    server.copy(lastError = "sync")
+                } else {
+                    server.copy(discoveredTools = tools, lastSyncMs = System.currentTimeMillis(), lastError = null)
+                }
+            })
         }
+        return saved && matched
     }
 
     fun toggleMcpServer(serverId: String, enabled: Boolean) {
         mutate { cur ->
-            cur.copy(mcpServers = cur.mcpServers.map { if (it.id == serverId) it.copy(enabled = enabled) else it })
+            val updated = cur.copy(mcpServers = cur.mcpServers.map { if (it.id == serverId) it.copy(enabled = enabled) else it })
+            if (enabled) updated else updated.restrictSessions()
         }
     }
 
@@ -1050,7 +1089,7 @@ class VaultRepository internal constructor(
                         s.copy(disabledTools = nextDisabled)
                     } else s
                 },
-            )
+            ).let { if (enabled) it else it.restrictSessions() }
         }
     }
 
@@ -1091,6 +1130,7 @@ class VaultRepository internal constructor(
         KeystoreCrypto.decrypt(_state.value.webSearchApiKeyEncrypted)
 
     // --- Sessions (Bound to Single Unique API Key Card + Groups/Tags + Read-Only Sub-Sessions) ---
+    @Synchronized
     fun createNewSession(
         title: String = "新会话",
         boundCardId: String? = _state.value.activeCard?.id,
@@ -1098,37 +1138,44 @@ class VaultRepository internal constructor(
         permissionTemplate: PermissionTemplate? = null,
         groupName: String = "",
         tags: List<String> = emptyList(),
+        remoteDeviceId: String? = null,
+        remoteAccountId: String? = null,
     ): ChatSession? {
-        val card = boundCardId?.let { id -> _state.value.apiCards.firstOrNull { it.id == id } }
-            ?: _state.value.activeCard
+        val card = if (remoteDeviceId != null) null else boundCardId?.let { id ->
+            _state.value.apiCards.firstOrNull { it.id == id } ?: return null
+        }
         val resolvedModel = boundModelId?.takeIf { it.isNotBlank() } ?: card?.selectedModelId.orEmpty()
-        val resolvedPerm = permissionTemplate ?: resolveDefaultPermissionTemplate()
+        val resolvedPerm = (permissionTemplate ?: resolveDefaultPermissionTemplate()).safeDefault()
         val session = ChatSession(
-            id = "sess_${UUID.randomUUID().toString().take(8)}",
+            id = newSessionId(),
             title = title,
             groupName = groupName.trim(),
             tags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
             boundCardId = card?.id,
             boundModelId = resolvedModel,
             permissionTemplate = resolvedPerm,
+            coreTools = _state.value.coreEnabled(),
+            remoteDeviceId = remoteDeviceId, remoteAccountId = remoteAccountId,
+            folderId = _state.value.folders.firstOrNull { it.name == groupName.trim() }?.id,
         )
         val saved = mutate { cur ->
             cur.copy(
                 sessions = listOf(session) + cur.sessions,
                 activeSessionId = session.id,
                 activeCardId = card?.id ?: cur.activeCardId,
-            )
+            ).withFolders()
         }
-        return session.takeIf { saved }
+        return _state.value.sessions.firstOrNull { saved && it.id == session.id }
     }
 
     fun syncEmptySessionsPermission(template: PermissionTemplate) {
+        if (template == PermissionTemplate.FULL_ACCESS) return
         mutate { cur ->
             var changed = false
             val updated = cur.sessions.map { s ->
                 if (!s.isSubSession && s.messages.isEmpty() && s.permissionTemplate != template) {
                     changed = true
-                    s.copy(permissionTemplate = template)
+                    s.copy(permissionTemplate = template, permissionRevision = s.permissionRevision + 1)
                 } else {
                     s
                 }
@@ -1149,7 +1196,7 @@ class VaultRepository internal constructor(
             content = initialPrompt,
         )
         val sub = ChatSession(
-            id = "sub_${UUID.randomUUID().toString().take(8)}",
+            id = "sub_${UUID.randomUUID()}",
             title = taskTitle.trim().ifBlank { "子任务" },
             groupName = parent.groupName,
             tags = (parent.tags + "子会话").distinct(),
@@ -1160,8 +1207,9 @@ class VaultRepository internal constructor(
             attachedAgentDocNames = parent.attachedAgentDocNames,
             boundCardId = parent.boundCardId,
             boundModelId = modelId,
-            permissionTemplate = parent.permissionTemplate,
-            sessionApprovedTools = parent.sessionApprovedTools,
+            permissionTemplate = parent.permissionTemplate.safeDefault(),
+            folderId = parent.folderId,
+            coreTools = parent.coreTools.orEmpty().intersect(_state.value.coreEnabled()),
             toolPermissionOverrides = parent.toolPermissionOverrides,
             messages = listOf(initialUserMsg),
         )
@@ -1182,17 +1230,17 @@ class VaultRepository internal constructor(
     fun renameSession(sessionId: String, newTitle: String) {
         val clean = newTitle.trim()
         if (clean.isEmpty()) return
-        updateSession(sessionId) { it.copy(title = clean) }
+        modifyFamily(setOf(sessionId)) { it.copy(title = clean, automaticTitle = false) }
     }
 
     fun setSessionGroupAndTags(sessionId: String, groupName: String, tags: List<String>) {
         val cleanGroup = groupName.trim()
         val cleanTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(6)
-        updateSession(sessionId) { it.copy(groupName = cleanGroup, tags = cleanTags) }
+        modifyFamily(setOf(sessionId)) { it.copy(groupName = cleanGroup, folderId = null, tags = cleanTags) }
     }
 
     fun togglePinSession(sessionId: String) {
-        updateSession(sessionId) { it.copy(isPinned = !it.isPinned) }
+        modifyFamily(setOf(sessionId)) { it.copy(isPinned = !it.isPinned) }
     }
 
     fun setSessionAttachedAgentDocs(sessionId: String, docNames: List<String>) {
@@ -1201,10 +1249,11 @@ class VaultRepository internal constructor(
 
     fun selectSession(sessionId: String) {
         mutate { cur ->
-            val target = cur.sessions.firstOrNull { it.id == sessionId }
+            val target = cur.sessions.firstOrNull { it.id == sessionId && it.visible } ?: return@mutate cur
             cur.copy(
+                sessions = cur.sessions.map { if (it.id == sessionId) it.copy(lastOpenedMs = System.currentTimeMillis()) else it },
                 activeSessionId = sessionId,
-                activeCardId = target?.boundCardId ?: cur.activeCardId,
+                activeCardId = target.boundCardId ?: cur.activeCardId,
             )
         }
     }
@@ -1219,62 +1268,11 @@ class VaultRepository internal constructor(
         }
     }
 
-    fun approveToolForSession(sessionId: String, toolName: String) {
-        updateSession(sessionId) { s ->
-            s.copy(
-                sessionApprovedTools = s.sessionApprovedTools + toolName,
-                toolPermissionOverrides = s.toolPermissionOverrides + (toolName to ToolPermissionOverride.ALLOW),
-            )
-        }
-    }
-
-    fun setSessionToolPermission(sessionId: String, toolName: String, override: ToolPermissionOverride) {
-        updateSession(sessionId) { s ->
-            val nextMap = s.toolPermissionOverrides.toMutableMap()
-            val nextApproved = s.sessionApprovedTools.toMutableSet()
-            if (override == ToolPermissionOverride.INHERIT) {
-                nextMap.remove(toolName)
-                nextApproved.remove(toolName)
-            } else {
-                nextMap[toolName] = override
-                if (override == ToolPermissionOverride.ALLOW) {
-                    nextApproved.add(toolName)
-                } else {
-                    nextApproved.remove(toolName)
-                }
-            }
-            s.copy(
-                toolPermissionOverrides = nextMap,
-                sessionApprovedTools = nextApproved,
-            )
-        }
-    }
-
     fun deleteSession(
         sessionId: String,
         defaultPermissionTemplate: PermissionTemplate? = null,
     ) {
-        val fallbackPerm = defaultPermissionTemplate ?: resolveDefaultPermissionTemplate()
-        mutate { cur ->
-            // Deleting a parent session also tidies up its child read-only sub-sessions
-            val remaining = cur.sessions.filterNot { it.id == sessionId || it.parentSessionId == sessionId }
-            val ensureList = remaining.ifEmpty {
-                listOf(
-                    ChatSession(
-                        id = "sess_${UUID.randomUUID().toString().take(8)}",
-                        boundCardId = cur.activeCard?.id,
-                        boundModelId = cur.activeCard?.selectedModelId.orEmpty(),
-                        permissionTemplate = fallbackPerm,
-                    ),
-                )
-            }
-            val nextActive = if (cur.activeSessionId == sessionId || ensureList.none { it.id == cur.activeSessionId }) {
-                ensureList.first().id
-            } else {
-                cur.activeSessionId
-            }
-            cur.copy(sessions = ensureList, activeSessionId = nextActive)
-        }
+        manageSessions(setOf(sessionId), SessionAction.TRASH, defaultPermissionTemplate ?: resolveDefaultPermissionTemplate())
     }
 
     private fun encryptCredential(value: String): String? = try {
@@ -1285,14 +1283,34 @@ class VaultRepository internal constructor(
     }
 
     @Synchronized
-    private fun mutate(transform: (VaultSnapshot) -> VaultSnapshot): Boolean = try {
+    internal fun revokeSessionAccess() {
+        val before = _state.value
+        val next = before.copy(sessions = before.sessions.map {
+            it.copy(permissionRevision = it.permissionRevision + 1, sessionApprovedTools = emptySet(),
+                permissionTemplate = it.permissionTemplate.safeDefault())
+        })
+        // Restart already clears these transient grants. A failed write must not keep them alive now.
+        if (!mutate { next }) _state.value = next
+        com.moonswell.app.harness.SessionGrants.clear()
+    }
+
+    @Synchronized
+    internal fun mutate(transform: (VaultSnapshot) -> VaultSnapshot): Boolean = try {
         val current = _state.value
-        val updated = transform(current)
+        val updated = transform(current).restrictChangedRecipients(current)
         if (updated != current || migrationPending) {
             val secure = if (migrationPending) updated.secureCredentials() else updated
-            storage.save(json.encodeToString(secure), migratingCredentials = migrationPending)
+            val persisted = if (secure.ledgerVersion > 0) secure.copy(usageRecords = emptyList()) else secure
+            storage.save(json.encodeToString(persisted), migratingCredentials = migrationPending)
             migrationPending = false
             _state.value = secure
+            if (current.sessions !== secure.sessions) {
+                val grants = com.moonswell.app.harness.SessionGrants
+                for (scope in grants.entries.value) {
+                    if (secure.sessions.none { it.id == scope.sessionId && it.permissionRevision == scope.revision && it.visible })
+                        grants.expire(scope.sessionId, scope.revision)
+                }
+            }
         }
         true
     } catch (_: KeystoreCrypto.EncryptionUnavailable) {
@@ -1323,7 +1341,7 @@ class VaultRepository internal constructor(
     }
 
     private fun loadInitial(): VaultSnapshot {
-        val defaultPerm = resolveDefaultPermissionTemplate()
+        val defaultPerm = resolveDefaultPermissionTemplate().safeDefault()
         val loaded = try {
             storage.load { json.decodeFromString<VaultSnapshot>(it) }
         } catch (_: Exception) {
@@ -1363,11 +1381,10 @@ class VaultRepository internal constructor(
                 ),
             )
         }
-        return loaded.copy(
-            mcpServers = ensureBuiltInCoreMcp(loaded.mcpServers),
-            sessions = ensuredSessions,
-            activeSessionId = loaded.activeSessionId ?: ensuredSessions.first().id,
-        )
+        val restored = loaded.copy(mcpServers = ensureBuiltInCoreMcp(loaded.mcpServers))
+        val enabled = restored.coreEnabled()
+        val ready = restored.copy(sessions = ensuredSessions.map { it.restorePermissions(enabled) }).withFolders()
+        return ready.copy(activeSessionId = ready.activeSession?.id)
     }
 
     private fun initialSnapshot(defaultPerm: PermissionTemplate): VaultSnapshot {
@@ -1381,7 +1398,7 @@ class VaultRepository internal constructor(
             mcpServers = listOf(defaultCoreMcpServer()),
             sessions = listOf(initialSession),
             activeSessionId = initialSession.id,
-        )
+        ).let { it.copy(sessions = listOf(initialSession.copy(coreTools = it.coreEnabled()))) }
     }
 
     private fun defaultStarterSkills(): List<SkillEntry> = listOf(

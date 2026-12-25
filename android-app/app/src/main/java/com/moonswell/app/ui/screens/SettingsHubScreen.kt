@@ -1,5 +1,6 @@
 package com.moonswell.app.ui.screens
 
+import com.moonswell.app.ui.components.primaryListInsets
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,20 +13,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,10 +37,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.moonswell.app.BuildConfig
 import com.moonswell.app.R
 import com.moonswell.app.data.AppPreferencesState
-import com.moonswell.app.data.FontOption
 import com.moonswell.app.data.VaultSnapshot
 import com.moonswell.app.ui.components.MoonswellBadgeMark
 import com.moonswell.app.ui.components.bouncyClickable
@@ -55,15 +51,17 @@ fun SettingsHubScreen(
     prefs: AppPreferencesState,
     vaultSnapshot: VaultSnapshot,
     onOpenPrivacy: () -> Unit,
-    onOpenThemeStudio: () -> Unit,
-    onOpenVisualStudio: () -> Unit,
-    onOpenLayoutStudio: () -> Unit,
+    onOpenAppearance: () -> Unit,
+    onOpenChatBehavior: () -> Unit,
     onOpenLanguageSettings: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenKeys: () -> Unit,
     onOpenPlugins: () -> Unit,
-    onOpenAcpPreview: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val updates = androidx.compose.runtime.remember { com.moonswell.app.update.UpdateManager.get(context) }
+    val sheet = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (sheet.value) UpdateSheet(updates) { sheet.value = false }
     val scheme = MaterialTheme.colorScheme
     val frosted = LocalSurfaceFrosted.current
     val surfaceAlpha = if (frosted) 0.78f else 0.94f
@@ -71,8 +69,8 @@ fun SettingsHubScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
+            .primaryListInsets(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
@@ -123,7 +121,6 @@ fun SettingsHubScreen(
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             color = scheme.onSurfaceVariant,
-                            maxLines = 1,
                         )
                     }
                 }
@@ -137,42 +134,30 @@ fun SettingsHubScreen(
                     iconBg = scheme.secondaryContainer,
                     iconTint = scheme.onSecondaryContainer,
                     title = tr(R.string.release_privacy_title),
-                    subtitle = tr(R.string.settings_privacy_summary),
                     onClick = onOpenPrivacy,
                 )
+                UpdateRow(updates) { sheet.value = true }
             }
         }
 
-        // Group 1: Appearance, Layout & Language
         item {
-            SettingsGroupSection(title = tr(R.string.settings_theme_title), surfaceAlpha = surfaceAlpha) {
+            SettingsGroupSection(surfaceAlpha = surfaceAlpha) {
                 SettingsNavRow(
                     icon = Icons.Rounded.Palette,
                     iconBg = scheme.primaryContainer,
                     iconTint = scheme.onPrimaryContainer,
-                    title = tr(R.string.settings_theme_title),
-                    subtitle = if (prefs.theme.autoMatchProviderTheme) tr(R.string.theme_auto_match) else prefs.theme.preset.localizedLabel(),
-                    onClick = onOpenThemeStudio,
-                )
-                SettingsNavRow(
-                    icon = Icons.Rounded.Brush,
-                    iconBg = scheme.tertiaryContainer,
-                    iconTint = scheme.onTertiaryContainer,
-                    title = tr(R.string.settings_visual_title),
-                    subtitle = if (prefs.visual.customFontName.isNotBlank() && prefs.visual.fontOption == FontOption.CUSTOM_FILE) {
-                        prefs.visual.customFontName
-                    } else {
-                        "${prefs.visual.fontOption.localizedLabel()} · ${prefs.visual.thinkingThumbStyle.localizedLabel()}"
-                    },
-                    onClick = onOpenVisualStudio,
+                    title = tr(R.string.appearance_title),
+                    subtitle = listOf(if (prefs.theme.autoMatchProviderTheme) tr(R.string.appearance_by_provider)
+                        else prefs.theme.preset.localizedLabel(), prefs.theme.darkMode.localizedLabel()).joinToString(" · "),
+                    onClick = onOpenAppearance,
                 )
                 SettingsNavRow(
                     icon = Icons.Rounded.DashboardCustomize,
                     iconBg = scheme.secondaryContainer,
                     iconTint = scheme.onSecondaryContainer,
-                    title = tr(R.string.settings_layout_title),
-                    subtitle = tr(R.string.settings_layout_subtitle),
-                    onClick = onOpenLayoutStudio,
+                    title = tr(R.string.ui_chat_prefs),
+                    subtitle = prefs.layout.defaultPermissionTemplate.localizedLabel(),
+                    onClick = onOpenChatBehavior,
                 )
                 SettingsNavRow(
                     icon = Icons.Rounded.Language,
@@ -185,7 +170,6 @@ fun SettingsHubScreen(
             }
         }
 
-        // Group 2: Workspace & Integrations
         item {
             SettingsGroupSection(title = tr(R.string.tab_workspace), surfaceAlpha = surfaceAlpha) {
                 SettingsNavRow(
@@ -212,32 +196,9 @@ fun SettingsHubScreen(
                     subtitle = tr(R.string.settings_plugins_summary, vaultSnapshot.skills.size, vaultSnapshot.mcpServers.size),
                     onClick = onOpenPlugins,
                 )
-                SettingsNavRow(
-                    icon = Icons.Rounded.Science,
-                    iconBg = scheme.tertiaryContainer,
-                    iconTint = scheme.onTertiaryContainer,
-                    title = tr(R.string.settings_acp_title),
-                    subtitle = tr(R.string.settings_acp_subtitle),
-                    badgeText = tr(R.string.acp_preview_badge),
-                    onClick = onOpenAcpPreview,
-                )
             }
         }
 
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "Moonswell · ${tr(R.string.settings_brand_subtitle, BuildConfig.VERSION_NAME)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 }
 
@@ -319,8 +280,6 @@ internal fun SettingsNavRow(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
                         color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (badgeText != null) {
@@ -345,8 +304,6 @@ internal fun SettingsNavRow(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
             }

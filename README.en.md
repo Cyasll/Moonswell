@@ -17,9 +17,11 @@
 
 ## Get started
 
-Moonswell runs on **Android 11 and later**. Download the APK from the release page, check it against the published SHA-256, then open it on your phone.
+Moonswell runs on **Android 11 and later**. Download `moonswell-v1.0.3.apk` from the release page, check it against the published SHA-256, then open it on your phone.
 
-1. Open **Keys** and tap **Add API Key**. Choose your provider, enter its API key, and save the card. New cards start with OpenAI selected.
+Upgrading from 1.0.1? Copy any unsent text first, then install over the existing app. Standalone previews store their data separately.
+
+1. Open **Keys** and tap **Add API Key**. Choose your provider, enter its API key, and save the card.
 2. On the card, tap **Sync Models** and confirm the service address. You can also enter a model ID when editing the card.
 3. Return to **Chat** and choose the card and model at the top. Try attaching a PDF and asking, “What are the three main points?”
 
@@ -27,23 +29,43 @@ For a compatible service, use the provider’s base URL for Chat Completions. Fo
 
 ## What you can do
 
-| New chat | Seven-day temperature chart | Photo search | Reasoning level |
+| New chat | Thinking & navigation | Phone Use preview | Settings |
 | :---: | :---: | :---: | :---: |
-| <a href="media/01-home-gpt.png"><img src="media/01-home-gpt.png" width="165" alt="New chat with a GPT model selected"></a> | <a href="media/02-weather-7d.png"><img src="media/02-weather-7d.png" width="165" alt="Seven-day temperature chart in a chat"></a> | <a href="media/03-gallery-search.png"><img src="media/03-gallery-search.png" width="165" alt="Photo search results that open the original photo"></a> | <a href="media/04-thinking.png"><img src="media/04-thinking.png" width="165" alt="Moon-phase slider for choosing a reasoning level"></a> |
+| <a href="media/1.0.3/en-home.png"><img src="media/1.0.3/en-home.png" width="170" alt="New chat"></a> | <a href="media/1.0.3/en-navigation.png"><img src="media/1.0.3/en-navigation.png" width="170" alt="Thinking & navigation"></a> | <a href="media/1.0.3/en-phone.png"><img src="media/1.0.3/en-phone.png" width="170" alt="Phone Use preview"></a> | <a href="media/1.0.3/en-settings.png"><img src="media/1.0.3/en-settings.png" width="170" alt="Settings"></a> |
 
-- **Choose a model for each chat.** Pick a model and tool permissions for each conversation. Drag the moon-phase slider to choose a reasoning level available for that model. The slider respects your system’s reduced motion setting.
-- **Read files and explore charts in chat.** Attach images, PDFs, text, or code and ask your model to go through them with you. Replies can include Markdown, tables, equations, and interactive native charts.
-- **Find a photo by describing it.** Try asking, “Where are those beach photos from last month?” With your permission, Moonswell searches photos on your phone and shows results you can tap to open. Your model can view candidate thumbnails to identify a match.
-- **Let Phone Use handle a few taps.** On Android 14 and later, you can let Moonswell read the screen or fill in a form in another app. Choose **Turbo** in the chat permissions to run routine actions automatically. Tap the floating **Stop** button whenever you want to take over. On Android 11–13, you handle steps that need access to another app’s window.
-- **Set up your own workspace.** Manage memory, instructions, skills, and MCP tools in **Plugins**, then use `@` to pick what you need in a chat. Review usage and estimated cost by model or key card, and choose your own theme and icon. The interface is available in English, Simplified Chinese, Japanese, and Korean.
+Captured from the signed 1.0.3 APK on a Pixel 9 Pro emulator. The Phone Use screen shows the built-in preview.
 
-The screenshots and video were captured on a Pixel 9 emulator with simulated model replies, sample weather data, and a generated photo. In the video, you can follow each approval as Phone Use fills in and saves a short trip note. [Watch the 18-second demo](media/phone-use-form.mp4) · [Chinese captions](media/phone-use.zh-CN.vtt)
+- **Pick up from an earlier message.** Long-press a message you sent to copy, select text, edit or recall it. Keep the original chat in a branch or replace later messages. Recalling a message restores the draft. Completed actions and charges still stand.
+- **Organize chats.** Search message text, pin chats, group them in folders, or move several to the archive or Trash. Filter the sidebar by running tasks or pending approvals.
+- **Set limits for longer tasks.** Adjust the number of rounds, time and spending limits, or turn off the round limit. Expand one summary per turn to see tool calls. Tap the context indicator to see usage inline.
+- **Read files and find photos.** Attach images, PDFs, text or code. Replies can include tables, equations and interactive charts. With your permission, Moonswell can search photos by description and send candidate thumbnails to your model.
+- **Use Phone Use across apps.** On Android 14 and later you can allow screen reading and actions in other apps. A soft glow along the screen edges indicates activity. Review requests in chat or in the floating capsule and tap **Stop** to take over. On Android 11–13, you handle steps in other apps.
+- **Make the workspace yours.** Manage memory, instructions, skills and MCP tools in **Plugins**. Use `@` to pick them in chat. In **Settings → Appearance & layout**, choose from four styles each for the reasoning slider, pointer and Phone Use capsule. The app supports English, Simplified Chinese, Japanese and Korean.
+- **Track usage.** Calls are recorded even when prices are missing. Sync prices to recalculate estimates for calls with usage data. Missing usage is flagged separately. Your provider issues the final bill.
+
+[Seven-day chart](media/02-weather-7d.png) · [Photo search](media/03-gallery-search.png) · [18-second form demo](media/phone-use-form.mp4) · [Chinese captions](media/phone-use.zh-CN.vtt)
+
+These examples use an earlier 1.0.x build on a Pixel 9 emulator with simulated replies, sample weather data and a generated photo.
 
 PDFs can be up to 18 MiB. Moonswell renders up to the first four pages and sends the page images to a model with vision support. Text and code files can be up to 2 MiB, with the first 18,000 characters included in the request.
 
 ## Data and permissions
 
 Chat requests go to the service you choose, which handles model availability and billing. In **Settings → Privacy and data**, you can see where data goes, stop a task and revoke access, manage Android permissions, and read third-party licenses. [Privacy and data details](PRIVACY.md#english)
+
+### Chat permissions
+
+New chats inherit the enabled tools in **Plugins → MCP tools → Moonswell Core**. Disabling a tool takes effect immediately. Refresh the list in an older chat to use newly enabled tools.
+
+| Mode | When you are asked |
+| --- | --- |
+| On demand | Sensitive actions and actions with unclear risks |
+| Strict review | Each risky action without an existing grant |
+| Full access | Each time you enable it. Enabled tools then skip individual approvals. Android permissions and manual takeover still apply |
+
+You can allow an action once, allow it for the chat, or deny it. Review existing chat permissions after upgrading.
+
+You can turn off automatic GitHub release checks under **Settings → App updates**. Downloads and installation require confirmation.
 
 ## Build from source
 
@@ -54,12 +76,11 @@ cd android-app
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-Find the debug APK at `android-app/app/build/outputs/apk/debug/app-debug.apk`. The repository also includes a Python reference bridge and its protocol. ACP integration in the app is available as a preview. [Bridge protocol](protocol/spec.md) · [Contributing](CONTRIBUTING.md) · [Security reporting](SECURITY.md) · [Changelog](CHANGELOG.md)
+The debug APK is at `android-app/app/build/outputs/apk/debug/app-debug.apk`. Use a separate test device because debug and release share a package name by default. [Build and release](android-app/docs/android-release.md) · [Contributing](CONTRIBUTING.md) · [Security reporting](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ## What’s next
 
-- **1.0.x** focuses on installation and upgrades, privacy testing across more Android versions and devices, and smoother animation at higher reasoning levels.
-- **1.1** plans include exploring encrypted export and restore with keys you hold, and more precise permissions for third-party plugins.
+Android 1.0.3 connects directly to model services and MCP tools. The desktop MCP Bridge is planned for a later release, starting with macOS and an already signed-in Codex CLI. See the [roadmap](TODO.md#english).
 
 ## License and contact
 

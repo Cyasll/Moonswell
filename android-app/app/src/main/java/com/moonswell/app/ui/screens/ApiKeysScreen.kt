@@ -1,5 +1,6 @@
 package com.moonswell.app.ui.screens
 
+import com.moonswell.app.ui.components.primaryListInsets
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import com.moonswell.app.ui.components.PageHeading
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,13 +19,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -44,13 +46,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,8 +68,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moonswell.app.R
+import com.moonswell.app.ui.components.rememberLocalChangePrompt
 import com.moonswell.app.data.ApiKeyCard
 import com.moonswell.app.data.ModelPricing
+import com.moonswell.app.data.PriceState
 import com.moonswell.app.data.ModelPricingRepository
 import com.moonswell.app.data.ProviderType
 import com.moonswell.app.data.VaultRepository
@@ -83,7 +88,9 @@ import com.moonswell.app.ui.i18n.tr
 import com.moonswell.app.ui.theme.LocalMoonswellMotion
 import com.moonswell.app.ui.theme.LocalSurfaceFrosted
 import com.moonswell.app.ui.theme.ProviderThemes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -91,12 +98,13 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ApiKeysScreen(
+    onOpenChat: () -> Unit,
     vaultSnapshot: VaultSnapshot,
     vault: VaultRepository,
     pricingRepo: ModelPricingRepository,
 ) {
     val context = LocalContext.current
-    val localizedRes = LocalLocalizedResources.current ?: context.resources
+    val localizedRes = LocalLocalizedResources.current ?: androidx.compose.ui.platform.LocalResources.current
     val scheme = MaterialTheme.colorScheme
     val frosted = LocalSurfaceFrosted.current
     val triggerHaptic = rememberHapticTrigger()
@@ -104,25 +112,42 @@ fun ApiKeysScreen(
 
     val catalog by pricingRepo.catalog.collectAsStateWithLifecycle()
     var syncingPricing by remember { mutableStateOf(false) }
-    var testingCardId by remember { mutableStateOf<String?>(null) }
+    var pricingFailed by remember { mutableStateOf(false) }
+    val refreshing = remember { mutableStateMapOf<String, Boolean>() }
+    val problems = remember { mutableStateMapOf<String, Int>() }
     var editingCard by remember { mutableStateOf<ApiKeyCard?>(null) }
     var showCreateSheet by remember { mutableStateOf(false) }
-    var showPricingSheet by remember { mutableStateOf(false) }
+    var showPricingSheet by rememberSaveable { mutableStateOf(false) }
 
+    val localChange = rememberLocalChangePrompt()
     var pendingSync by remember { mutableStateOf<ApiKeyCard?>(null) }
     fun syncModels(card: ApiKeyCard) {
-        testingCardId = card.id
+        if (refreshing.put(card.id, true) == true) return
+        problems.remove(card.id)
         scope.launch {
-            val plain = vault.decryptApiKey(card)
-            ProviderApiClient.fetchModels(card, plain)
-                .onSuccess { list ->
-                    vault.updateCardModels(card.id, list)
-                    Toast.makeText(context, localizedRes.getString(R.string.keys_models_synced_toast, list.size), Toast.LENGTH_SHORT).show()
+            try {
+                val key = withContext(Dispatchers.IO) { vault.decryptApiKey(card) }
+                if (key.isBlank()) {
+                    problems[card.id] = R.string.models_credentials
+                    return@launch
                 }
-                .onFailure { err ->
-                    Toast.makeText(context, err.message ?: localizedRes.getString(R.string.plugins_conn_failed), Toast.LENGTH_LONG).show()
+                val response = ProviderApiClient.fetchModels(card, key)
+                if (vault.state.value.apiCards.none { it.sameConnection(card) }) return@launch
+                val list = response.getOrNull()
+                when {
+                    list == null -> problems[card.id] = when ((response.exceptionOrNull() as? ProviderApiClient.DiscoveryFailure)?.status) {
+                        401, 403 -> R.string.models_credentials
+                        429 -> R.string.models_busy
+                        else -> R.string.models_failed
+                    }
+                    list.isEmpty() -> problems[card.id] = R.string.models_empty_result
+                    vault.updateCardModels(card.id, list, card) ->
+                        Toast.makeText(context, localizedRes.getQuantityString(
+                            R.plurals.keys_models_synced_toast, list.size, list.size), Toast.LENGTH_SHORT).show()
                 }
-            testingCardId = null
+            } finally {
+                refreshing.remove(card.id)
+            }
         }
     }
     pendingSync?.let { card ->
@@ -142,18 +167,12 @@ fun ApiKeysScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
+            .primaryListInsets(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Header
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(tr(R.string.keys_title), style = MaterialTheme.typography.headlineMedium, color = scheme.onBackground)
+            PageHeading(tr(if (com.moonswell.app.BuildConfig.COMPUTER_PREVIEW) R.string.computer_title else R.string.keys_title)) {
                 FilledTonalButton(
                     onClick = {
                         triggerHaptic()
@@ -161,7 +180,7 @@ fun ApiKeysScreen(
                         showCreateSheet = true
                     },
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
-                    shape = CircleShape,
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(4.dp))
@@ -170,6 +189,9 @@ fun ApiKeysScreen(
             }
         }
 
+        if (com.moonswell.app.BuildConfig.COMPUTER_PREVIEW) item(key = "computers") {
+            ComputerSection(vault,onOpenChat)
+        }
         // Model Pricing Live Sync Banner
         item {
             Surface(
@@ -192,13 +214,14 @@ fun ApiKeysScreen(
                             color = scheme.onSurface,
                         )
                         Text(
-                            text = if (catalog.source == "models.dev") {
-                                tr(R.string.keys_pricing_synced_at, dateFmt.format(Date(catalog.updatedAtMs)))
-                            } else {
-                                tr(R.string.keys_pricing_builtin)
+                            text = when {
+                                syncingPricing -> tr(R.string.plugins_syncing)
+                                pricingFailed -> tr(R.string.models_price_failed)
+                                catalog.source == "models.dev" -> tr(R.string.keys_pricing_synced_at, dateFmt.format(Date(catalog.updatedAtMs)))
+                                else -> tr(R.string.keys_pricing_builtin)
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurfaceVariant,
+                            color = if (pricingFailed) scheme.error else scheme.onSurfaceVariant,
                         )
                     }
                     TextButton(onClick = { showPricingSheet = true }) { Text(tr(R.string.keys_view)) }
@@ -207,19 +230,18 @@ fun ApiKeysScreen(
                         onClick = {
                             triggerHaptic()
                             syncingPricing = true
+                            pricingFailed = false
                             scope.launch {
                                 pricingRepo.syncFromModelsDev()
                                     .onSuccess { n ->
-                                        Toast.makeText(context, localizedRes.getString(R.string.keys_pricing_synced_toast, n), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, localizedRes.getQuantityString(R.plurals.keys_pricing_synced_toast, n, n), Toast.LENGTH_SHORT).show()
                                     }
-                                    .onFailure { err ->
-                                        Toast.makeText(context, err.message ?: localizedRes.getString(R.string.plugins_sync_failed), Toast.LENGTH_LONG).show()
-                                    }
+                                    .onFailure { pricingFailed = true }
                                 syncingPricing = false
                             }
                         },
                     ) {
-                        Icon(Icons.Rounded.Sync, contentDescription = tr(R.string.keys_sync_pricing_cd), tint = scheme.onSurface)
+                        Icon(Icons.Rounded.Sync, contentDescription = tr(if (pricingFailed) R.string.usage_retry else R.string.keys_sync_pricing_cd), tint = scheme.onSurface)
                     }
                 }
             }
@@ -240,7 +262,7 @@ fun ApiKeysScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(Icons.Rounded.Key, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(32.dp))
-                        Text(tr(R.string.keys_empty_title), style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+                        Text(tr(if (com.moonswell.app.BuildConfig.COMPUTER_PREVIEW) R.string.preview_empty_keys else R.string.keys_empty_title), style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
                         Button(
                             onClick = {
                                 editingCard = null
@@ -258,14 +280,13 @@ fun ApiKeysScreen(
         } else {
             items(vaultSnapshot.apiCards, key = { it.id }) { card ->
                 val isActive = card.id == vaultSnapshot.activeCard?.id
-                val isTesting = testingCardId == card.id
                 ApiKeyVaultCard(
                     card = card,
                     isActive = isActive,
-                    isTesting = isTesting,
+                    isTesting = refreshing[card.id] == true,
+                    problem = problems[card.id],
                     surfaceAlpha = surfaceAlpha,
                     onActivate = {
-                        triggerHaptic()
                         vault.selectActiveCard(card.id)
                     },
                     onFetchModels = {
@@ -278,12 +299,18 @@ fun ApiKeysScreen(
                     },
                     onResetSpend = {
                         triggerHaptic()
-                        vault.resetCardSpend(card.id)
-                        Toast.makeText(context, localizedRes.getString(R.string.keys_spend_reset_toast), Toast.LENGTH_SHORT).show()
+                        localChange.ask(card.label, R.string.reset_spend_effect, R.string.keys_reset_spend) {
+                            if (vault.resetCardSpend(card.id)) {
+                                Toast.makeText(context, localizedRes.getString(R.string.keys_spend_reset_toast), Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     },
                     onDelete = {
                         triggerHaptic()
-                        vault.deleteApiCard(card.id)
+                        localChange.ask(card.label, R.string.delete_key_effect) {
+                            problems.remove(card.id)
+                            vault.deleteApiCard(card.id)
+                        }
                     },
                 )
             }
@@ -306,6 +333,7 @@ fun ApiKeysScreen(
                     blockWhenExceeded = blockOnExceed,
                     selectedModelId = modelId,
                 ) ?: return@ApiKeyEditorSheet
+                editingCard?.let { problems.remove(it.id) }
                 showCreateSheet = false
                 Toast.makeText(context, localizedRes.getString(R.string.keys_saved_encrypted_toast), Toast.LENGTH_SHORT).show()
             },
@@ -314,72 +342,74 @@ fun ApiKeysScreen(
 
     // Pricing Catalog Inspection Sheet
     if (showPricingSheet) {
-        var query by remember { mutableStateOf("") }
+        var query by rememberSaveable { mutableStateOf("") }
         MoonswellBottomSheet(onDismissRequest = { showPricingSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+            val filtered = remember(catalog.models, query) {
+                val q = query.trim().lowercase()
+                catalog.models.values
+                    .filter { q.isEmpty() || it.modelId.lowercase().contains(q) || it.providerId.lowercase().contains(q) }
+                    .sortedWith(compareByDescending<ModelPricing> { it.isCustomOverride }.thenBy { it.providerId }.thenBy { it.modelId })
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
             ) {
-                Text(tr(R.string.keys_pricing_sheet_title), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(tr(R.string.keys_pricing_search_hint)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                )
-                val filtered = remember(catalog.models, query) {
-                    val q = query.trim().lowercase()
-                    catalog.models.values
-                        .filter { q.isEmpty() || it.modelId.lowercase().contains(q) || it.providerId.lowercase().contains(q) }
-                        .sortedWith(compareByDescending<ModelPricing> { it.isCustomOverride }.thenBy { it.providerId }.thenBy { it.modelId })
-                        .take(80)
+                item(key = "title") {
+                    Text(tr(R.string.keys_pricing_sheet_title), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
                 }
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 28.dp),
-                ) {
-                    items(filtered, key = { it.modelId }) { m ->
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = scheme.surfaceContainerLow,
-                            contentColor = scheme.onSurface,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = m.modelId,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = scheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = if (m.isCustomOverride) tr(R.string.skill_custom_source) else m.providerId,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = scheme.primary,
-                                    )
-                                }
+                item(key = "actions") { PricingControls(vaultSnapshot, pricingRepo) }
+                item(key = "search") {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(tr(R.string.keys_pricing_search_hint)) },
+                        trailingIcon = if (query.isEmpty()) null else {
+                            { IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, tr(R.string.models_clear)) } }
+                        },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                }
+                if (filtered.isEmpty()) item { Text(tr(R.string.models_no_match)) }
+                items(filtered, key = { "${it.cardId}/${it.providerId}/${it.modelId}/${it.isCustomOverride}" }) { m ->
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = scheme.surfaceContainerLow,
+                        contentColor = scheme.onSurface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
                                 Text(
-                                    text = tr(
-                                        R.string.keys_pricing_row_meta,
-                                        m.inputPerMillion.toString(),
-                                        m.outputPerMillion.toString(),
-                                        m.cacheReadPerMillion.toString(),
-                                        TokenEstimator.formatCompactCount(m.contextWindow),
-                                    ),
+                                    text = m.modelId,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (m.isCustomOverride) tr(R.string.skill_custom_source) else m.providerId,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
+                                    color = scheme.primary,
                                 )
                             }
+                            Text(
+                                text = tr(
+                                    R.string.keys_pricing_row_meta,
+                                    m.inputPerMillion.toString(),
+                                    m.outputPerMillion.toString(),
+                                    m.cacheReadPerMillion.toString(),
+                                    TokenEstimator.formatCompactCount(m.contextWindow),
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -389,10 +419,31 @@ fun ApiKeysScreen(
 }
 
 @Composable
+internal fun ApiKeyCard.budgetLabel(): String {
+    val note = when (unresolvedSpend) {
+        PriceState.PENDING -> tr(R.string.usage_pending)
+        PriceState.UNKNOWN -> tr(R.string.usage_price_unknown)
+        else -> null
+    }
+    val amount = String.format(Locale.US, "%.4f", spentUsd)
+    val spend = when {
+        note != null && spentUsd == 0.0 -> note
+        note != null -> "$$amount + $note"
+        else -> "$$amount"
+    }
+    return when {
+        budgetLimitUsd != null -> tr(R.string.chat_hud_budget, spend, String.format(Locale.US, "%.2f", budgetLimitUsd))
+        note != null -> spend
+        else -> tr(R.string.keys_spent_only, amount)
+    }
+}
+
+@Composable
 private fun ApiKeyVaultCard(
     card: ApiKeyCard,
     isActive: Boolean,
     isTesting: Boolean,
+    problem: Int?,
     surfaceAlpha: Float,
     onActivate: () -> Unit,
     onFetchModels: () -> Unit,
@@ -407,7 +458,7 @@ private fun ApiKeyVaultCard(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(motion.sizeSpring)
-            .bouncyClickable(pressedScale = 0.985f, onClick = onActivate),
+            .bouncyClickable(focusShape = MaterialTheme.shapes.extraLarge, pressedScale = 0.985f, onClick = onActivate),
         shape = MaterialTheme.shapes.extraLarge,
         color = scheme.surfaceContainerLow.copy(alpha = surfaceAlpha),
         contentColor = scheme.onSurface,
@@ -448,7 +499,7 @@ private fun ApiKeyVaultCard(
                             )
                             if (isActive) {
                                 Surface(
-                                    shape = CircleShape,
+                                    shape = MaterialTheme.shapes.small,
                                     color = scheme.primaryContainer,
                                     contentColor = scheme.onPrimaryContainer,
                                 ) {
@@ -471,10 +522,10 @@ private fun ApiKeyVaultCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.Edit, contentDescription = tr(R.string.action_edit), tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = tr(R.string.action_delete), tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -488,15 +539,12 @@ private fun ApiKeyVaultCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = if (limit != null) {
-                                "$${String.format("%.4f", card.spentUsd)} / $${String.format("%.2f", limit)}"
-                            } else {
-                                tr(R.string.keys_spent_only, String.format("%.4f", card.spentUsd))
-                            },
+                            text = card.budgetLabel(),
+                            modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (card.isBudgetExceeded) scheme.error else scheme.onSurface,
                         )
-                        if (card.spentUsd > 0.0) {
+                        if (card.spentUsd > 0.0 || card.unresolvedSpend != null) {
                             TextButton(
                                 onClick = onResetSpend,
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
@@ -525,6 +573,9 @@ private fun ApiKeyVaultCard(
                     }
                 }
 
+                if (problem != null) {
+                    Text(tr(problem), color = scheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
                 OutlinedButton(
                     onClick = onFetchModels,
                     enabled = !isTesting,
@@ -535,12 +586,14 @@ private fun ApiKeyVaultCard(
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (isTesting) tr(R.string.plugins_syncing) else tr(R.string.keys_sync_models_count, card.availableModels.size),
+                        text = when {
+                            isTesting -> tr(R.string.plugins_syncing)
+                            problem != null -> tr(R.string.usage_retry)
+                            else -> tr(R.string.keys_sync_models_count, card.availableModels.size)
+                        },
                         style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        softWrap = false,
                     )
-            }
+                }
         }
     }
 }
@@ -591,14 +644,14 @@ private fun ApiKeyEditorSheet(
                     ProviderType.entries.forEach { pt ->
                         val selected = provider == pt
                         Surface(
-                            modifier = Modifier.bouncyClickable(pressedScale = 0.95f) {
+                            modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.95f) {
                                 provider = pt
                                 if (initial == null) {
                                     baseUrl = pt.defaultBaseUrl
                                     modelId = pt.defaultModels.firstOrNull().orEmpty()
                                 }
                             },
-                            shape = CircleShape,
+                            shape = MaterialTheme.shapes.small,
                             color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
                             contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
                             border = BorderStroke(
@@ -683,14 +736,7 @@ private fun ApiKeyEditorSheet(
                 )
             }
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(tr(R.string.keys_field_block_exceed), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
-                    Switch(checked = blockOnExceed, onCheckedChange = { blockOnExceed = it })
-                }
+                PreferenceSwitch(tr(R.string.keys_field_block_exceed), blockOnExceed) { blockOnExceed = it }
             }
             item {
                 Button(

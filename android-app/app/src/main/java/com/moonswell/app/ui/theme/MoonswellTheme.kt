@@ -12,6 +12,8 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -22,6 +24,9 @@ import com.moonswell.app.data.ThemeConfig
 import com.moonswell.app.data.ThemePreset
 import com.moonswell.app.data.VisualBrandingConfig
 import com.moonswell.app.data.WallpaperStyle
+
+/** Secondary text directly over a wallpaper needs a stronger foreground than labels on cards. */
+internal val LocalBackdropLabel = compositionLocalOf { Color.Unspecified }
 
 @Composable
 fun resolveDarkTheme(config: ThemeConfig): Boolean = when (config.darkMode) {
@@ -101,6 +106,8 @@ fun MoonswellTheme(
             LocalHapticsEnabled provides config.hapticsEnabled,
             LocalProviderIdentity provides identity,
             LocalSurfaceFrosted provides frosted,
+            LocalBackdropLabel provides if (visual.wallpaperPath.isBlank()) animatedScheme.onSurfaceVariant
+                else lerp(animatedScheme.onSurfaceVariant, animatedScheme.onSurface, .60f),
             content = content,
         )
     }

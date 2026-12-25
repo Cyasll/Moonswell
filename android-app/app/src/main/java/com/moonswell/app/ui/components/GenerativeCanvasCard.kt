@@ -305,5 +305,5 @@ private fun Color.toCssHex(): String {
     val r = AndroidColor.red(argb)
     val g = AndroidColor.green(argb)
     val b = AndroidColor.blue(argb)
-    return String.format("#%02X%02X%02X", r, g, b)
+    return String.format(java.util.Locale.US, "#%02X%02X%02X", r, g, b)
 }

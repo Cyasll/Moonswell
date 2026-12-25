@@ -12,9 +12,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
+import com.moonswell.app.ui.components.behindIme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
@@ -44,8 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import com.moonswell.app.update.UpdateManager
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -56,27 +58,30 @@ import com.moonswell.app.data.AppSettingsRepository
 import com.moonswell.app.data.DockTabId
 import com.moonswell.app.data.ModelPricingRepository
 import com.moonswell.app.data.MotionStyle
+import com.moonswell.app.ui.theme.MotionTiming
 import com.moonswell.app.data.VaultRepository
+import com.moonswell.app.data.setEditBehavior
 import com.moonswell.app.data.WorkspaceDocsRepository
 import com.moonswell.app.harness.DirectApiHarnessBackend
 import com.moonswell.app.ui.components.AppBackdropLayer
 import com.moonswell.app.ui.components.FloatingNavDock
+import com.moonswell.app.ui.components.LocalAppWindow
+import com.moonswell.app.ui.components.WindowLayout
 import com.moonswell.app.ui.components.NavDockDestination
 import com.moonswell.app.ui.i18n.AppLocaleManager
 import com.moonswell.app.ui.i18n.LocalAppLanguage
 import com.moonswell.app.ui.i18n.LocalLocalizedResources
 import com.moonswell.app.ui.i18n.localizedLabel
-import com.moonswell.app.ui.screens.AcpPreviewScreen
 import com.moonswell.app.ui.screens.ApiKeysScreen
 import com.moonswell.app.ui.screens.ChatWorkspaceScreen
 import com.moonswell.app.ui.screens.LanguageSettingsScreen
-import com.moonswell.app.ui.screens.LayoutStudioScreen
+import com.moonswell.app.ui.screens.AppearanceGroup
+import com.moonswell.app.ui.screens.AppearanceScreen
+import com.moonswell.app.ui.screens.ChatBehaviorScreen
 import com.moonswell.app.ui.screens.PluginsScreen
 import com.moonswell.app.ui.screens.PrivacySettingsScreen
 import com.moonswell.app.ui.screens.SettingsHubScreen
-import com.moonswell.app.ui.screens.ThemeStudioScreen
 import com.moonswell.app.ui.screens.UsageStatsScreen
-import com.moonswell.app.ui.screens.VisualStudioScreen
 import com.moonswell.app.ui.theme.MoonswellTheme
 import com.moonswell.app.ui.theme.resolveDarkTheme
 import kotlinx.coroutines.launch
@@ -89,11 +94,12 @@ private object Routes {
     const val SETTINGS = "settings"
 
     const val SETTINGS_PRIVACY = "settings/privacy"
+    const val SETTINGS_APPEARANCE = "settings/appearance"
+    const val SETTINGS_CHAT = "settings/chat"
     const val SETTINGS_THEME = "settings/theme"
     const val SETTINGS_VISUAL = "settings/visual"
     const val SETTINGS_LAYOUT = "settings/layout"
     const val SETTINGS_LANGUAGE = "settings/language"
-    const val SETTINGS_ACP_PREVIEW = "settings/acp"
 }
 
 private val topLevelRoutes = setOf(
@@ -149,7 +155,6 @@ fun MoonswellApp(
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
     val prefs by repository.state.collectAsStateWithLifecycle(initialValue = AppPreferencesState())
     val vaultSnapshot by vault.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -161,6 +166,9 @@ fun MoonswellApp(
         DirectApiHarnessBackend(context.applicationContext, vault, pricingRepo, docsRepo)
     }
 
+    androidx.compose.runtime.LaunchedEffect(prefs.workspace.appLanguage) {
+        com.moonswell.app.system.AgentForegroundService.refreshPhoneStatus()
+    }
     val localizedResources = remember(context, configuration, prefs.workspace.appLanguage) {
         AppLocaleManager.createLocalizedResources(context, prefs.workspace.appLanguage)
     }
@@ -177,11 +185,12 @@ fun MoonswellApp(
         onDispose {}
     }
 
-    val boundSessionProvider = vaultSnapshot.resolveSessionCard(vaultSnapshot.activeSession)?.provider
+    val boundSessionProvider = if (vaultSnapshot.activeSession?.remoteDeviceId != null)
+        com.moonswell.app.data.ProviderType.OPENAI else vaultSnapshot.resolveSessionCard(vaultSnapshot.activeSession)?.provider
     val reducedMotion = prefs.theme.motionStyle == MotionStyle.REDUCED
-    val tabDur = if (reducedMotion) 120 else 280
-    val pushDur = if (reducedMotion) 130 else 300
-    val popDur = if (reducedMotion) 120 else 260
+    val tabDur = MotionTiming.page(prefs.theme.motionStyle)
+    val pushDur = tabDur
+    val popDur = if (reducedMotion) MotionTiming.QUIET else 280
 
     CompositionLocalProvider(
         LocalAppLanguage provides prefs.workspace.appLanguage,
@@ -195,11 +204,17 @@ fun MoonswellApp(
             val navController = rememberNavController()
             val backStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route ?: Routes.WORKSPACE
-            val isImeVisible = WindowInsets.ime.getBottom(density) > 0
-            val showDock = currentRoute in topLevelRoutes && !isImeVisible
+            var drawerVisible by remember { mutableStateOf(false) }
+            val showDock = currentRoute in topLevelRoutes && !(drawerVisible && currentRoute == Routes.WORKSPACE)
             val scheme = MaterialTheme.colorScheme
 
-            val dockDestinations = prefs.layout.visibleDockTabs.map { it.toLocalizedDestination() }
+            val updates = remember { UpdateManager.get(context) }
+            val release by updates.state.collectAsStateWithLifecycle()
+            val badge = release.notify
+            val dockDestinations = prefs.layout.visibleDockTabs.map {
+                val destination = it.toLocalizedDestination()
+                if (it == DockTabId.SETTINGS && badge) destination.copy(badge = tr(R.string.update_badge)) else destination
+            }
             val tabIndexMap = remember(dockDestinations) {
                 dockDestinations.mapIndexed { idx, d -> d.route to idx }.toMap()
             }
@@ -232,6 +247,10 @@ fun MoonswellApp(
             }
 
             var welcome by remember { mutableStateOf(!ReleasePrivacy.hasSeenWelcome(context)) }
+            val owner = LocalLifecycleOwner.current
+            LaunchedEffect(updates, owner, welcome) {
+                if (!welcome) owner.repeatOnLifecycle(Lifecycle.State.STARTED) { updates.whileVisible() }
+            }
             if (welcome) {
                 fun finishWelcome() {
                     ReleasePrivacy.sawWelcome(context)
@@ -239,7 +258,7 @@ fun MoonswellApp(
                 }
                 PrivacyDialog(
                     title = tr(R.string.release_welcome_title),
-                    detail = tr(R.string.release_welcome_body),
+                    detail = tr(if (BuildConfig.COMPUTER_PREVIEW) R.string.preview_welcome else R.string.release_welcome_body),
                     confirm = tr(R.string.release_configure),
                     cancel = tr(R.string.release_browse),
                     onConfirm = { finishWelcome(); navigateTopLevel(Routes.KEYS) },
@@ -279,6 +298,12 @@ fun MoonswellApp(
                         isOnWorkspace = currentRoute == Routes.WORKSPACE,
                     )
 
+                    WindowLayout(
+                        onChat = currentRoute == Routes.WORKSPACE,
+                        navigation = currentRoute in topLevelRoutes,
+                        destinations = dockDestinations, selected = currentRoute,
+                        onSelect = { navigateTopLevel(it.route) },
+                    ) {
                     NavHost(
                         navController = navController,
                         startDestination = Routes.WORKSPACE,
@@ -302,7 +327,7 @@ fun MoonswellApp(
                             } else {
                                 val dir = tabDirection(initialState.destination.route, target)
                                 when {
-                                    reducedMotion || dir == 0 -> fadeOut(tween(170))
+                                    reducedMotion || dir == 0 -> fadeOut(tween(minOf(tabDur, MotionTiming.CHANGE)))
                                     else -> slideOutHorizontally(tween(tabDur, easing = FastOutSlowInEasing)) {
                                         -(it * 0.08f * dir).toInt()
                                     } + fadeOut(tween(170))
@@ -317,11 +342,11 @@ fun MoonswellApp(
                                     scaleIn(tween(popDur, easing = FastOutSlowInEasing), initialScale = 0.95f) +
                                     fadeIn(tween(220))
                             } else {
-                                fadeIn(tween(200))
+                                fadeIn(tween(minOf(popDur, 200)))
                             }
                         },
                         popExitTransition = {
-                            fadeOut(tween(160))
+                            fadeOut(tween(minOf(popDur, 160)))
                         },
                     ) {
                         composable(Routes.WORKSPACE) {
@@ -332,6 +357,7 @@ fun MoonswellApp(
                                 pricingRepo = pricingRepo,
                                 docsRepo = docsRepo,
                                 harness = harness,
+                                onDrawerVisibility = { drawerVisible = it },
                                 isDarkTheme = isDarkTheme,
                                 onUpdateLayout = { transform ->
                                     scope.launch {
@@ -342,7 +368,7 @@ fun MoonswellApp(
                                         }
                                     }
                                 },
-                                onUpdateVisual = { transform -> scope.launch { repository.updateVisual(transform) } },
+                                onOpenAppearance = { navController.navigate(Routes.SETTINGS_LAYOUT) { launchSingleTop = true } },
                                 onUpdateWorkspace = { transform -> scope.launch { repository.updateWorkspace(transform) } },
                                 onNavigateKeys = { navigateTopLevel(Routes.KEYS) },
                             )
@@ -351,9 +377,9 @@ fun MoonswellApp(
                         composable(Routes.STATS) {
                             UsageStatsScreen(
                                 vaultSnapshot = vaultSnapshot,
-                                layout = prefs.layout,
                                 isDarkTheme = isDarkTheme,
-                                onUpdateLayout = { transform -> scope.launch { repository.updateLayout(transform) } },
+                                onStartChat = { navigateTopLevel(Routes.WORKSPACE) },
+                                onPricing = { navigateTopLevel(Routes.KEYS) },
                             )
                         }
 
@@ -367,6 +393,7 @@ fun MoonswellApp(
 
                         composable(Routes.KEYS) {
                             ApiKeysScreen(
+                                onOpenChat = { navigateTopLevel(Routes.WORKSPACE) },
                                 vaultSnapshot = vaultSnapshot,
                                 vault = vault,
                                 pricingRepo = pricingRepo,
@@ -378,14 +405,12 @@ fun MoonswellApp(
                                 prefs = prefs,
                                 vaultSnapshot = vaultSnapshot,
                                 onOpenPrivacy = { navController.navigate(Routes.SETTINGS_PRIVACY) { launchSingleTop = true } },
-                                onOpenThemeStudio = { navController.navigate(Routes.SETTINGS_THEME) },
-                                onOpenVisualStudio = { navController.navigate(Routes.SETTINGS_VISUAL) },
-                                onOpenLayoutStudio = { navController.navigate(Routes.SETTINGS_LAYOUT) },
+                                onOpenAppearance = { navController.navigate(Routes.SETTINGS_APPEARANCE) { launchSingleTop = true } },
+                                onOpenChatBehavior = { navController.navigate(Routes.SETTINGS_CHAT) { launchSingleTop = true } },
                                 onOpenLanguageSettings = { navController.navigate(Routes.SETTINGS_LANGUAGE) },
                                 onOpenStats = { navigateTopLevel(Routes.STATS) },
                                 onOpenKeys = { navigateTopLevel(Routes.KEYS) },
                                 onOpenPlugins = { navigateTopLevel(Routes.PLUGINS) },
-                                onOpenAcpPreview = { navController.navigate(Routes.SETTINGS_ACP_PREVIEW) },
                             )
                         }
 
@@ -397,52 +422,49 @@ fun MoonswellApp(
                         PrivacySettingsScreen(onBack = { navController.popBackStack() })
                     }
 
-                    composable(
-                        route = Routes.SETTINGS_THEME,
-                        enterTransition = { subPageEnter() },
-                        popExitTransition = { subPagePopExit() },
-                    ) {
-                        ThemeStudioScreen(
-                            themeConfig = prefs.theme,
-                            isDarkTheme = isDarkTheme,
-                            onUpdateTheme = { transform -> scope.launch { repository.updateTheme(transform) } },
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
-
-                    composable(
-                        route = Routes.SETTINGS_VISUAL,
-                        enterTransition = { subPageEnter() },
-                        popExitTransition = { subPagePopExit() },
-                    ) {
-                        VisualStudioScreen(
-                            visual = prefs.visual,
-                            onUpdateVisual = { transform -> scope.launch { repository.updateVisual(transform) } },
-                            onApplyExtractedSeed = { transform ->
-                                scope.launch {
-                                    repository.updateTheme { cur ->
-                                        transform(cur).copy(autoMatchProviderTheme = false)
+                    // Existing routes still resolve to the same preferences after process restoration.
+                    mapOf(
+                        Routes.SETTINGS_APPEARANCE to null,
+                        Routes.SETTINGS_THEME to AppearanceGroup.COLORS,
+                        Routes.SETTINGS_VISUAL to AppearanceGroup.TYPE,
+                        Routes.SETTINGS_LAYOUT to AppearanceGroup.CHAT,
+                    ).forEach { (destination, group) ->
+                        composable(
+                            route = destination,
+                            enterTransition = { subPageEnter() },
+                            popExitTransition = { subPagePopExit() },
+                        ) {
+                            AppearanceScreen(
+                                prefs = prefs, isDark = isDarkTheme, initial = group,
+                                onTheme = { update -> scope.launch { repository.updateTheme(update) } },
+                                onVisual = { update ->
+                                    scope.launch {
+                                        try {
+                                            repository.updateVisual(update)
+                                        } catch (_: java.io.IOException) {
+                                            android.widget.Toast.makeText(context,
+                                                localizedResources.getString(R.string.appearance_save_failed),
+                                                android.widget.Toast.LENGTH_SHORT).show()
+                                        }
                                     }
-                                }
-                            },
-                            onBack = { navController.popBackStack() },
-                        )
+                                },
+                                onLayout = { update -> scope.launch { repository.updateLayout(update) } },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
                     }
-
                     composable(
-                        route = Routes.SETTINGS_LAYOUT,
+                        route = Routes.SETTINGS_CHAT,
                         enterTransition = { subPageEnter() },
                         popExitTransition = { subPagePopExit() },
                     ) {
-                        LayoutStudioScreen(
-                            layout = prefs.layout,
-                            onUpdateLayout = { transform ->
+                        ChatBehaviorScreen(
+                            edit = vaultSnapshot.editBehavior, mode = prefs.layout.defaultPermissionTemplate,
+                            onEdit = { vault.setEditBehavior(it) },
+                            onMode = { choice ->
                                 scope.launch {
-                                    val prevPerm = prefs.layout.defaultPermissionTemplate
-                                    val next = repository.updateLayout(transform)
-                                    if (next.defaultPermissionTemplate != prevPerm) {
-                                        vault.syncEmptySessionsPermission(next.defaultPermissionTemplate)
-                                    }
+                                    val next = repository.updateLayout { it.copy(defaultPermissionTemplate = choice) }
+                                    vault.syncEmptySessionsPermission(next.defaultPermissionTemplate)
                                 }
                             },
                             onBack = { navController.popBackStack() },
@@ -465,26 +487,13 @@ fun MoonswellApp(
                             onBack = { navController.popBackStack() },
                         )
                     }
-
-                    composable(
-                        route = Routes.SETTINGS_ACP_PREVIEW,
-                        enterTransition = { subPageEnter() },
-                        popExitTransition = { subPagePopExit() },
-                    ) {
-                        AcpPreviewScreen(
-                            workspace = prefs.workspace,
-                            isDarkTheme = isDarkTheme,
-                            onUpdateWorkspace = { transform -> scope.launch { repository.updateWorkspace(transform) } },
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
                 }
 
                 AnimatedVisibility(
-                    visible = showDock,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
-                    exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(130)),
+                    visible = showDock && !LocalAppWindow.current.rail,
+                    modifier = Modifier.align(Alignment.BottomCenter).behindIme(),
+                    enter = if (reducedMotion) fadeIn(tween(90)) else slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
+                    exit = if (reducedMotion) fadeOut(tween(90)) else slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(130)),
                 ) {
                     FloatingNavDock(
                         destinations = dockDestinations,
@@ -492,6 +501,7 @@ fun MoonswellApp(
                         compactIconOnly = prefs.layout.compactDockIconsOnly,
                         onSelect = { dest -> navigateTopLevel(dest.route) },
                     )
+                }
                 }
             }
         }

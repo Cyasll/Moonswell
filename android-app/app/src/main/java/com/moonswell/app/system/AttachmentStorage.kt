@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.util.Base64
+import com.moonswell.app.R
 import com.moonswell.app.data.ChatAttachment
 import com.moonswell.app.data.ChatAttachmentKind
 import com.moonswell.app.harness.WireImageAttachment
@@ -26,6 +27,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 import kotlin.math.roundToInt
+
+internal class AttachmentImportFailure(val messageId: Int) : IllegalStateException()
 
 /**
  * Local attachment storage & multimodal payload builder for Moonswell:
@@ -79,7 +82,7 @@ object AttachmentStorage {
         return when {
             rawMime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "bmp", "gif", "heic", "heif") -> {
                 val bmp = decodeScaledBitmap(context, uri, MAX_IMAGE_EDGE)
-                    ?: error("无法解析图片文件：$displayName")
+                    ?: throw AttachmentImportFailure(R.string.file_unreadable)
                 val outFile = File(dir, "${id}.jpg")
                 created.add(outFile)
                 try {
@@ -99,7 +102,7 @@ object AttachmentStorage {
 
             rawMime == "application/pdf" || ext == "pdf" -> {
                 if (queriedSize > MAX_PDF_FILE_BYTES) {
-                    error("PDF 文件过大（超过 18 MB）：$displayName")
+                    throw AttachmentImportFailure(R.string.file_pdf_limit)
                 }
                 val pdfFile = File(dir, "${id}.pdf")
                 created.add(pdfFile)
@@ -108,10 +111,10 @@ object AttachmentStorage {
                     FileOutputStream(pdfFile).use { output ->
                         copyPdf(input, output, MAX_PDF_FILE_BYTES) { importContext.ensureActive() }
                     }
-                } ?: error("无法读取 PDF 文件：$displayName")
+                } ?: throw AttachmentImportFailure(R.string.file_unreadable)
 
                 val renderedPaths = renderPdfPages(pdfFile, dir, id, created)
-                check(renderedPaths.isNotEmpty()) { "PDF 渲染失败或为空文档：$displayName" }
+                if (renderedPaths.isEmpty()) throw AttachmentImportFailure(R.string.file_unreadable)
 
                 ChatAttachment(
                     id = id,
@@ -134,12 +137,12 @@ object AttachmentStorage {
                         if (n <= 0) break
                         total += n
                         if (total > MAX_TEXT_FILE_BYTES) {
-                            error("文件体积超过 2 MB，请先裁剪或转换为精简文本/图片：$displayName")
+                            throw AttachmentImportFailure(R.string.file_text_limit)
                         }
                         baos.write(buf, 0, n)
                     }
                     baos.toByteArray()
-                } ?: error("无法读取文件：$displayName")
+                } ?: throw AttachmentImportFailure(R.string.file_unreadable)
 
                 val isLikelyText = rawMime.startsWith("text/") ||
                     rawMime.contains("json") ||
@@ -150,9 +153,7 @@ object AttachmentStorage {
                     ext in TEXT_EXTENSIONS ||
                     looksLikeUtf8Text(bytes)
 
-                check(isLikelyText) {
-                    "暂不支持直接解析此二进制格式（$displayName），请上传图片、PDF 或文本/代码文档。"
-                }
+                if (!isLikelyText) throw AttachmentImportFailure(R.string.file_type)
 
                 val outFile = File(dir, "${id}_${sanitizeFileName(displayName)}")
                 created.add(outFile)
@@ -264,8 +265,8 @@ object AttachmentStorage {
 
     fun formatSize(bytes: Long): String = when {
         bytes < 1024L -> "${bytes.coerceAtLeast(0L)} B"
-        bytes < 1024L * 1024L -> String.format("%.1f KB", bytes / 1024.0)
-        else -> String.format("%.2f MB", bytes / (1024.0 * 1024.0))
+        bytes < 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+        else -> String.format(java.util.Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
     }
 
     internal fun looksLikeUtf8Text(bytes: ByteArray): Boolean {
@@ -300,7 +301,7 @@ object AttachmentStorage {
             checkActive()
             val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining + 1).toInt())
             if (n < 0) return
-            check(n <= remaining) { "PDF 文件超过 18 MB" }
+            if (n > remaining) throw AttachmentImportFailure(R.string.file_pdf_limit)
             output.write(buffer, 0, n)
             remaining -= n
         }

@@ -9,6 +9,20 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.IntSize
 import com.moonswell.app.data.MotionStyle
 
+/** Timings shared by Compose content and the Phone Use window. Direct manipulation is un-timed. */
+internal object MotionTiming {
+    const val PRESS = 95
+    const val CHANGE = 180
+    const val EXPAND = 240
+    const val QUIET = 110
+
+    fun page(style: MotionStyle): Int = when (style) {
+        MotionStyle.BOUNCY -> 320
+        MotionStyle.SMOOTH -> 280
+        MotionStyle.REDUCED -> QUIET
+    }
+}
+
 @Immutable
 data class MoonswellMotion(
     val style: MotionStyle,
@@ -49,14 +63,14 @@ data class MoonswellMotion(
                     dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMedium,
                 ),
-                colorDurationMs = 320,
+                colorDurationMs = 360,
             )
             MotionStyle.REDUCED -> MoonswellMotion(
                 style = style,
                 expressiveSpring = tween(durationMillis = 120),
                 spatialSpring = tween(durationMillis = 120),
                 sizeSpring = tween(durationMillis = 120),
-                colorDurationMs = 140,
+                colorDurationMs = MotionTiming.QUIET,
             )
         }
     }

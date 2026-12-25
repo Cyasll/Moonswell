@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.location.Geocoder
 import android.media.ExifInterface
+import androidx.core.graphics.scale
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -18,6 +19,8 @@ import android.util.Size
 import androidx.core.content.ContextCompat
 import com.moonswell.app.harness.WireImageAttachment
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,6 +55,22 @@ data class GalleryMediaItem(
 
     val formattedDate: String
         get() = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(takenAtMs))
+}
+
+data class GalleryMatches(val text: String, val candidates: Set<String>)
+
+/** A location filter with no matches must never expand a search to unrelated photos. */
+internal fun List<GalleryMediaItem>.atLocation(keyword: String): List<GalleryMediaItem> {
+    val query = keyword.trim()
+    if (query.isEmpty()) return this
+    return mapNotNull { item ->
+        when {
+            item.locationHint?.contains(query, ignoreCase = true) == true -> item
+            item.album.contains(query, ignoreCase = true) || item.displayName.contains(query, ignoreCase = true) ->
+                item.copy(locationHint = null)
+            else -> null
+        }
+    }
 }
 
 /**
@@ -112,6 +131,9 @@ object DeviceGalleryManager {
     ): Pair<Long?, Long?> {
         val startMs = parseFlexibleDate(startDate, isEnd = false, zoneId = zoneId)
         val endMs = parseFlexibleDate(endDate, isEnd = true, zoneId = zoneId)
+        require(startDate.isNullOrBlank() || startMs != null)
+        require(endDate.isNullOrBlank() || endMs != null)
+        require(startMs == null || endMs == null || startMs <= endMs)
         return startMs to endMs
     }
 
@@ -119,7 +141,7 @@ object DeviceGalleryManager {
         val clean = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         // YYYY-MM-DD
         runCatching {
-            val d = LocalDate.parse(clean.take(10))
+            val d = LocalDate.parse(clean)
             return if (isEnd) {
                 d.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
             } else {
@@ -160,11 +182,13 @@ object DeviceGalleryManager {
         albumQuery: String? = null,
         locationQuery: String? = null,
         limit: Int = 24,
-    ): Result<String> = withContext(Dispatchers.IO) {
+        stillAllowed: () -> Boolean,
+    ): Result<GalleryMatches> = withContext(Dispatchers.IO) {
         runCatching {
             if (!hasGalleryPermission(context)) {
                 error("尚未开启手机相册读取权限，请先在「会话权限菜单 → 手机系统权限」或「插件 → Moonswell Core」中授权相册照片与视频权限。")
             }
+            check(stillAllowed())
             val (startMs, endMs) = parseDateRangeMillis(startDate, endDate)
             val normType = mediaType.trim().lowercase()
             val albumFilter = albumQuery?.trim()?.lowercase().orEmpty()
@@ -172,7 +196,8 @@ object DeviceGalleryManager {
             if (locFilter.isNotEmpty() && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 error(context.getString(com.moonswell.app.R.string.release_photo_location))
             }
-            val safeLimit = limit.coerceIn(1, 50)
+            require(normType in setOf("image", "all", "video", "photo") && limit > 0)
+            val safeLimit = limit.coerceAtMost(50)
 
             val rawItems = mutableListOf<GalleryMediaItem>()
             if (normType == "all" || normType == "image" || normType == "photo") {
@@ -188,7 +213,9 @@ object DeviceGalleryManager {
             val maxExifScan = if (locFilter.isNotEmpty()) 45 else 24
             var geocodeLookups = 0
             val enriched = sorted.take(maxExifScan).map { item ->
+                currentCoroutineContext().ensureActive()
                 if (locFilter.isNotEmpty() && item.type == "image" && geocodeLookups < 12) {
+                    check(stillAllowed())
                     val loc = extractLocationHint(context, item.id) { geocodeLookups++ }
                     if (loc != null) item.copy(locationHint = loc) else item
                 } else {
@@ -196,21 +223,14 @@ object DeviceGalleryManager {
                 }
             } + sorted.drop(maxExifScan)
 
-            val finalFiltered = if (locFilter.isNotEmpty()) {
-                enriched.filter { item ->
-                    item.locationHint?.lowercase()?.contains(locFilter) == true ||
-                        item.album.lowercase().contains(locFilter) ||
-                        item.displayName.lowercase().contains(locFilter)
-                }.ifEmpty { enriched }
-            } else {
-                enriched
-            }
-
+            currentCoroutineContext().ensureActive()
+            check(stillAllowed())
+            val finalFiltered = enriched.atLocation(locFilter)
             val chosen = finalFiltered.take(safeLimit)
             val payload = buildJsonObject {
                 put("total_found", finalFiltered.size)
                 put("returned", chosen.size)
-                put("hint", "可调用 gallery_inspect_media 传入最多 6 个候选 media_ref (如 image:123 或 video:456) 进行视觉看图精筛；在最终回复中直接输出 [描述](moonswell-media://image/<id>) 或 [描述](moonswell-media://video/<id>) 即可渲染可点开系统相册的实图卡片。")
+                put("hint", "只使用本轮检索返回的 media_ref。可在最终回复中用 [描述](media_link) 链接对应的照片或视频。")
                 put(
                     "items",
                     buildJsonArray {
@@ -232,7 +252,7 @@ object DeviceGalleryManager {
                     },
                 )
             }
-            json.encodeToString(payload)
+            GalleryMatches(json.encodeToString(payload), chosen.mapTo(mutableSetOf()) { "${it.type}:${it.id}" })
         }
     }
 
@@ -243,6 +263,7 @@ object DeviceGalleryManager {
     suspend fun inspectMediaThumbnails(
         context: Context,
         rawRefs: List<String>,
+        stillAllowed: () -> Boolean,
     ): Result<Pair<String, List<WireImageAttachment>>> = withContext(Dispatchers.IO) {
         runCatching {
             if (!hasGalleryPermission(context)) {
@@ -254,6 +275,8 @@ object DeviceGalleryManager {
             val attachments = mutableListOf<WireImageAttachment>()
             val inspectedJson = buildJsonArray {
                 parsedRefs.forEach { (type, id) ->
+                    currentCoroutineContext().ensureActive()
+                    check(stillAllowed())
                     val summary = loadMediaSummary(context, type, id)
                     val bmp = loadPreviewBitmap(context, type, id, maxEdge = 512)
                     if (bmp != null) {
@@ -310,25 +333,13 @@ object DeviceGalleryManager {
         }
     }
 
+    private val mediaRef = Regex("""(?:(?:moonswell|moonflow)-media://(image|video)/|(image|video):)?([0-9]{1,19})""")
+
     internal fun parseMediaRef(raw: String): Pair<String, Long>? {
-        val clean = raw.trim()
-        if (clean.startsWith("moonswell-media://") || clean.startsWith("moonflow-media://")) {
-            val rest = clean.substringAfter("://")
-            val parts = rest.split("/")
-            if (parts.size == 2) {
-                val id = parts[1].toLongOrNull() ?: return null
-                val type = if (parts[0].equals("video", ignoreCase = true)) "video" else "image"
-                return type to id
-            }
-        }
-        if (clean.contains(":")) {
-            val parts = clean.split(":", limit = 2)
-            val id = parts[1].trim().toLongOrNull() ?: return null
-            val type = if (parts[0].trim().equals("video", ignoreCase = true)) "video" else "image"
-            return type to id
-        }
-        val num = clean.toLongOrNull() ?: return null
-        return "image" to num
+        val match = mediaRef.matchEntire(raw.trim().lowercase()) ?: return null
+        val id = match.groupValues[3].toLongOrNull()?.takeIf { it > 0L } ?: return null
+        val kind = match.groups[1]?.value ?: match.groups[2]?.value ?: "image"
+        return kind to id
     }
 
     suspend fun loadPreviewBitmap(
@@ -578,7 +589,7 @@ object DeviceGalleryManager {
         synchronized(geocodeCache) {
             geocodeCache[bucketKey]?.let { return it }
         }
-        if (!Geocoder.isPresent()) return String.format(Locale.US, "%.3f,%.3f", lat, lon)
+        if (!Geocoder.isPresent()) return null
 
         onGeocodeLookup()
         val geocoder = Geocoder(context, Locale.getDefault())
@@ -607,7 +618,7 @@ object DeviceGalleryManager {
                         .ifBlank { addr?.countryName }
                 }.getOrNull()
             }
-        } ?: String.format(Locale.US, "%.3f,%.3f", lat, lon)
+        } ?: return null
 
         synchronized(geocodeCache) {
             if (geocodeCache.size > 120) geocodeCache.clear()
@@ -622,7 +633,7 @@ object DeviceGalleryManager {
         val ratio = maxEdge.toFloat() / maxDim.toFloat()
         val targetW = (bmp.width * ratio).roundToInt().coerceAtLeast(1)
         val targetH = (bmp.height * ratio).roundToInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(bmp, targetW, targetH, true)
+        val scaled = bmp.scale(targetW, targetH)
         if (scaled != bmp) bmp.recycle()
         return scaled
     }

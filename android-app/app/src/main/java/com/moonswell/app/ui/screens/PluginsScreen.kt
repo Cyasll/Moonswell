@@ -1,5 +1,8 @@
 package com.moonswell.app.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.moonswell.app.ui.components.HeadingActions
+import com.moonswell.app.ui.components.primaryListInsets
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,20 +21,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import com.moonswell.app.ui.components.ChoiceGroup
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Hub
@@ -76,6 +81,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -92,11 +99,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moonswell.app.computer.ComputerDirectory
 import com.moonswell.app.R
 import com.moonswell.app.data.AgentDocFile
 import com.moonswell.app.data.ManagedMcpArchive
@@ -105,6 +115,11 @@ import com.moonswell.app.data.McpServerConfig
 import com.moonswell.app.data.MemoryCard
 import com.moonswell.app.data.MemoryCategory
 import com.moonswell.app.data.SkillEntry
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import com.moonswell.app.data.availableOnAndroid
 import com.moonswell.app.data.ToolCategory
 import com.moonswell.app.data.ToolRiskLevel
 import com.moonswell.app.data.VaultRepository
@@ -116,7 +131,9 @@ import com.moonswell.app.harness.SkillParser
 import com.moonswell.app.system.AppNotificationManager
 import com.moonswell.app.system.DeviceGalleryManager
 import com.moonswell.app.security.ReleasePrivacy
+import com.moonswell.app.ui.components.PhoneUseDisclosure
 import com.moonswell.app.ui.components.PrivacyDialog
+import com.moonswell.app.ui.components.rememberLocalChangePrompt
 import com.moonswell.app.system.MoonswellAccessibilityService
 import com.moonswell.app.ui.components.MoonswellBottomSheet
 import com.moonswell.app.ui.components.bouncyClickable
@@ -138,7 +155,7 @@ fun PluginsScreen(
     docsRepo: WorkspaceDocsRepository,
 ) {
     val context = LocalContext.current
-    val localizedRes = LocalLocalizedResources.current ?: context.resources
+    val localizedRes = LocalLocalizedResources.current ?: androidx.compose.ui.platform.LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scheme = MaterialTheme.colorScheme
     val frosted = LocalSurfaceFrosted.current
@@ -146,22 +163,33 @@ fun PluginsScreen(
     val scope = rememberCoroutineScope()
 
     val docsState by docsRepo.state.collectAsStateWithLifecycle()
+    val localChange = rememberLocalChangePrompt()
+    fun deleteDocument(remove: () -> Boolean): Boolean {
+        val deleted = runCatching(remove).getOrDefault(false)
+        if (!deleted) Toast.makeText(context, localizedRes.getString(R.string.delete_failed), Toast.LENGTH_SHORT).show()
+        return deleted
+    }
     val phoneUseConnected by MoonswellAccessibilityService.serviceConnected.collectAsStateWithLifecycle()
 
     var phoneDisclosure by remember { mutableStateOf(false) }
     var pluginReview by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     if (phoneDisclosure) {
-        val recipient = vaultSnapshot.resolveSessionCard(vaultSnapshot.activeSession)?.let { ReleasePrivacy.recipient(it.baseUrl) }
-        PrivacyDialog(
-            tr(R.string.release_phone_title), tr(R.string.release_phone_body, recipient.orEmpty().ifBlank { tr(R.string.release_no_endpoint) }),
-            onConfirm = { phoneDisclosure = false; MoonswellAccessibilityService.openAccessibilitySettings(context) },
-            onDismiss = { phoneDisclosure = false },
-        )
+        val session = vaultSnapshot.activeSession
+        val destination = if (session?.remoteDeviceId != null) {
+            val directory = remember { ComputerDirectory.get(context.applicationContext) }
+            val devices by directory.cards.collectAsStateWithLifecycle()
+            devices.find { it.id == session.remoteDeviceId }?.let { it.name + " · Codex" }
+                ?: tr(R.string.computer_offline)
+        } else {
+            vaultSnapshot.resolveSessionCard(session)?.let { ReleasePrivacy.recipient(it.baseUrl) }
+                .orEmpty().ifBlank { tr(R.string.release_no_endpoint) }
+        }
+        PhoneUseDisclosure(destination) { phoneDisclosure = false }
     }
     pluginReview?.let { (detail, run) ->
         PrivacyDialog(tr(R.string.release_plugin_title), detail, onConfirm = { pluginReview = null; run() }, onDismiss = { pluginReview = null })
     }
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Skills, 1 = MCP, 2 = Memory & Docs
+    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Skills, 1 = MCP, 2 = Memory & Docs
     var showSkillEditor by remember { mutableStateOf(false) }
     var showSkillUrlDialog by remember { mutableStateOf(false) }
     var showAddMcpSheet by remember { mutableStateOf(false) }
@@ -174,8 +202,57 @@ fun PluginsScreen(
     var memoryFilterMode by remember { mutableStateOf("all") } // "all" | "pinned" | MemoryCategory.id
     var showWebSearchConfigSheet by remember { mutableStateOf(false) }
 
-    var syncingServerId by remember { mutableStateOf<String?>(null) }
+    val pluginList = rememberLazyListState()
+    var revealServer by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(activeTab, revealServer, vaultSnapshot.mcpServers) {
+        val id = revealServer ?: return@LaunchedEffect
+        val index = vaultSnapshot.mcpServers.indexOfFirst { it.id == id }
+        // The title, tab strip and toolbar precede the server cards.
+        if (activeTab == 1 && index < 0) return@LaunchedEffect
+        if (activeTab == 1) pluginList.scrollToItem(3 + index)
+        revealServer = null
+    }
+    var pendingServers by remember { mutableStateOf(emptySet<String>()) }
     var syncingAllMcps by remember { mutableStateOf(false) }
+
+    fun synchronize(targets: List<McpServerConfig>, batch: Boolean = false) {
+        val ids = targets.mapTo(mutableSetOf()) { it.id }
+        if (ids.isEmpty() || ids.any { it in pendingServers } || (batch && syncingAllMcps)) return
+        pendingServers = pendingServers + ids
+        if (batch) syncingAllMcps = true
+        scope.launch {
+            var successes = 0
+            var firstFailed: String? = null
+            try {
+                for (target in targets) {
+                    if (vault.state.value.mcpServers.none { it.sameDiscoveryTarget(target) }) continue
+                    val token = vault.decryptMcpToken(target)
+                    // A stored credential that cannot be opened must not become an anonymous request.
+                    val tools = if (target.encryptedBearerToken.isNotBlank() && token.isBlank()) null
+                    else McpHttpClient.discoverTools(target, token).getOrNull()
+                    if (!vault.updateMcpDiscovery(target, tools)) continue
+                    if (tools == null) {
+                        if (firstFailed == null) firstFailed = target.id
+                        continue
+                    }
+                    successes++
+                    if (!batch) {
+                        val label = localizedRes.getQuantityString(R.plurals.plugins_tools_discovered, tools.size, tools.size)
+                        Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                if (batch && firstFailed != null && pluginList.firstVisibleItemIndex == 0) {
+                    revealServer = firstFailed
+                } else if (batch && successes == targets.size) {
+                    val label = localizedRes.getString(R.string.plugins_sync_remote_done, successes, targets.size)
+                    Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                pendingServers = pendingServers - ids
+                if (batch) syncingAllMcps = false
+            }
+        }
+    }
 
     var hasNotifPerm by remember { mutableStateOf(AppNotificationManager.hasNotificationPermission(context)) }
     var hasGalleryPerm by remember { mutableStateOf(DeviceGalleryManager.hasGalleryPermission(context)) }
@@ -228,8 +305,8 @@ fun PluginsScreen(
             parsed.name
         }.onSuccess { name ->
             Toast.makeText(context, localizedRes.getString(R.string.plugins_imported_toast, name), Toast.LENGTH_SHORT).show()
-        }.onFailure { err ->
-            Toast.makeText(context, err.message ?: localizedRes.getString(R.string.plugins_import_failed), Toast.LENGTH_LONG).show()
+        }.onFailure {
+            Toast.makeText(context, localizedRes.getString(R.string.plugins_import_failed), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -238,100 +315,58 @@ fun PluginsScreen(
     }
 
     LazyColumn(
+        state = pluginList,
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
+            .primaryListInsets(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             Text(tr(R.string.plugins_title), style = MaterialTheme.typography.headlineMedium, color = scheme.onBackground)
         }
 
-        // 3-Way Segmented Tab Switcher: Skills | MCP | Memory & Docs
         item {
-            Surface(
-                shape = CircleShape,
-                color = scheme.surfaceContainerHigh.copy(alpha = surfaceAlpha),
-                contentColor = scheme.onSurface,
-                border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(modifier = Modifier.padding(4.dp)) {
-                    val tabs = listOf(
-                        Triple(tr(R.string.plugins_tab_skills), Icons.Rounded.AutoStories, vaultSnapshot.skills.size),
-                        Triple(tr(R.string.plugins_tab_mcp), Icons.Rounded.Hub, vaultSnapshot.mcpServers.size),
-                        Triple(tr(R.string.plugins_tab_memory), Icons.Rounded.Memory, docsState.memoryCards.size),
-                    )
-                    tabs.forEachIndexed { idx, (label, icon, _) ->
-                        val selected = activeTab == idx
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .bouncyClickable(pressedScale = 0.96f) { activeTab = idx },
-                            shape = CircleShape,
-                            color = if (selected) scheme.primaryContainer else Color.Transparent,
-                            contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            ChoiceGroup(
+                labels = listOf(tr(R.string.plugins_tab_skills), tr(R.string.plugins_tab_mcp), tr(R.string.plugins_tab_memory)),
+                index = activeTab,
+                icons = listOf(Icons.Rounded.AutoStories, Icons.Rounded.Hub, Icons.Rounded.Memory),
+                background = scheme.surfaceContainerHigh.copy(alpha = surfaceAlpha),
+            ) { activeTab = it }
         }
 
         when (activeTab) {
             // TAB 0: Skills
             0 -> {
                 item {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         FilledTonalButton(
                             onClick = {
                                 triggerHaptic()
                                 skillFileLauncher.launch(arrayOf("text/*", "application/octet-stream"))
                             },
-                            modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(R.string.plugins_import_md), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                            Text(tr(R.string.plugins_import_md), style = MaterialTheme.typography.labelMedium)
                         }
                         FilledTonalButton(
                             onClick = {
                                 triggerHaptic()
                                 showSkillUrlDialog = true
                             },
-                            modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(R.string.plugins_fetch_url), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                            Text(tr(R.string.plugins_fetch_url), style = MaterialTheme.typography.labelMedium)
                         }
                         Button(
                             onClick = {
@@ -343,17 +378,31 @@ fun PluginsScreen(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text(tr(R.string.plugins_new), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                            Text(tr(R.string.plugins_new), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
 
+                if (vaultSnapshot.skills.isEmpty()) {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        ) {
+                            Icon(Icons.Rounded.AutoStories, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            Text(tr(R.string.skills_empty), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 items(vaultSnapshot.skills, key = { it.id }) { skill ->
                     SkillPluginCard(
                         skill = skill,
                         surfaceAlpha = surfaceAlpha,
                         onToggle = { vault.toggleSkill(skill.id, it) },
-                        onDelete = { vault.deleteSkill(skill.id) },
+                        onDelete = {
+                            localChange.ask(skill.name, R.string.delete_skill_effect) { vault.deleteSkill(skill.id) }
+                        },
                     )
                 }
             }
@@ -361,62 +410,43 @@ fun PluginsScreen(
             // TAB 1: Unified MCP Registry + GitHub Archives
             1 -> {
                 item {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Button(
                             onClick = {
                                 triggerHaptic()
                                 showGitHubMcpSheet = true
                             },
-                            modifier = Modifier.weight(1.15f),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(R.string.plugins_github_fetch), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                            Text(tr(R.string.plugins_github_fetch), style = MaterialTheme.typography.labelMedium)
                         }
                         FilledTonalButton(
                             onClick = {
                                 triggerHaptic()
                                 showAddMcpSheet = true
                             },
-                            modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr(R.string.plugins_remote_mcp), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                            Text(tr(R.string.plugins_remote_mcp), style = MaterialTheme.typography.labelMedium)
                         }
                         FilledTonalButton(
                             onClick = {
                                 if (remoteServers.isEmpty() || syncingAllMcps) return@FilledTonalButton
                                 triggerHaptic()
                                 val detail = localizedRes.getString(R.string.release_plugin_body, remoteServers.joinToString("\n") { ReleasePrivacy.recipient(it.url) }, localizedRes.getString(R.string.plugins_sync))
-                                pluginReview = detail to {
-                                    syncingAllMcps = true
-                                    scope.launch {
-                                        var okCount = 0
-                                        remoteServers.forEach { srv ->
-                                            val tok = vault.decryptMcpToken(srv)
-                                            McpHttpClient.discoverTools(srv, tok)
-                                                .onSuccess { tools ->
-                                                    vault.updateMcpDiscovery(srv.id, tools, null)
-                                                    okCount++
-                                                }
-                                                .onFailure { err ->
-                                                    vault.updateMcpDiscovery(srv.id, null, err.message ?: localizedRes.getString(R.string.plugins_conn_failed))
-                                                }
-                                        }
-                                        Toast.makeText(context, localizedRes.getString(R.string.plugins_sync_remote_done, okCount, remoteServers.size), Toast.LENGTH_SHORT).show()
-                                        syncingAllMcps = false
-                                    }
-                                }
+                                pluginReview = detail to { synchronize(remoteServers, batch = true) }
                             },
-                            enabled = remoteServers.isNotEmpty() && !syncingAllMcps,
+                            enabled = remoteServers.isNotEmpty() && pendingServers.isEmpty(),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             shape = MaterialTheme.shapes.medium,
                         ) {
@@ -425,8 +455,6 @@ fun PluginsScreen(
                             Text(
                                 text = tr(if (syncingAllMcps) R.string.plugins_syncing else R.string.plugins_sync),
                                 style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                softWrap = false,
                             )
                         }
                     }
@@ -435,7 +463,8 @@ fun PluginsScreen(
                 items(vaultSnapshot.mcpServers, key = { it.id }) { srv ->
                     UnifiedMcpServerCard(
                         server = srv,
-                        syncing = syncingServerId == srv.id,
+                        syncing = srv.id in pendingServers,
+                        expandInitially = srv.isBuiltIn && vaultSnapshot.mcpServers.size == 1,
                         surfaceAlpha = surfaceAlpha,
                         hasNotifPerm = hasNotifPerm,
                         hasGalleryPerm = hasGalleryPerm,
@@ -459,8 +488,8 @@ fun PluginsScreen(
                                         AppNotificationManager.openNotificationSettings(context)
                                     }
                                 }
-                                Manifest.permission.READ_MEDIA_IMAGES,
-                                Manifest.permission.READ_MEDIA_VIDEO,
+                                VaultRepository.PERM_MEDIA_IMAGES,
+                                VaultRepository.PERM_MEDIA_VIDEO,
                                 -> {
                                     if (hasGalleryPerm) {
                                         AppNotificationManager.openAppDetailsSettings(context)
@@ -478,24 +507,11 @@ fun PluginsScreen(
                             if (srv.isBuiltIn || srv.url.startsWith("declarative://")) return@UnifiedMcpServerCard
                             triggerHaptic()
                             val detail = localizedRes.getString(R.string.release_plugin_body, ReleasePrivacy.recipient(srv.url), localizedRes.getString(R.string.plugins_sync))
-                            pluginReview = detail to {
-                                syncingServerId = srv.id
-                                scope.launch {
-                                    val tok = vault.decryptMcpToken(srv)
-                                    McpHttpClient.discoverTools(srv, tok)
-                                        .onSuccess { tools ->
-                                            vault.updateMcpDiscovery(srv.id, tools, null)
-                                            Toast.makeText(context, localizedRes.getString(R.string.plugins_tools_discovered, tools.size), Toast.LENGTH_SHORT).show()
-                                        }
-                                        .onFailure { err ->
-                                            vault.updateMcpDiscovery(srv.id, null, err.message ?: localizedRes.getString(R.string.plugins_conn_failed))
-                                            Toast.makeText(context, err.message ?: localizedRes.getString(R.string.plugins_sync_failed), Toast.LENGTH_LONG).show()
-                                        }
-                                    syncingServerId = null
-                                }
-                            }
+                            pluginReview = detail to { synchronize(listOf(srv)) }
                         },
-                        onDelete = { vault.deleteMcpServer(srv.id) },
+                        onDelete = {
+                            localChange.ask(srv.name, R.string.delete_server_effect) { vault.deleteMcpServer(srv.id) }
+                        },
                     )
                 }
 
@@ -530,13 +546,16 @@ fun PluginsScreen(
                                 pluginReview = localizedRes.getString(R.string.release_plugin_body, archive.repoUrl + "\nTermux", command) to {
                                     GitHubMcpInstaller.launchTermuxBridge(context, archive)
                                         .onSuccess { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
-                                        .onFailure { err -> Toast.makeText(context, err.message ?: localizedRes.getString(R.string.plugins_launch_failed), Toast.LENGTH_LONG).show() }
+                                        .onFailure { Toast.makeText(context, localizedRes.getString(R.string.plugins_launch_failed), Toast.LENGTH_LONG).show() }
                                 }
                             },
                             onDelete = {
                                 triggerHaptic()
-                                vault.deleteMcpArchive(archive.id)
-                                Toast.makeText(context, localizedRes.getString(R.string.plugins_archive_removed, archive.displayName), Toast.LENGTH_SHORT).show()
+                                localChange.ask(archive.displayName, R.string.delete_archive_effect) {
+                                    if (vault.deleteMcpArchive(archive.id)) {
+                                        Toast.makeText(context, localizedRes.getString(R.string.plugins_archive_removed, archive.displayName), Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             },
                         )
                     }
@@ -575,40 +594,12 @@ fun PluginsScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                            DocumentHeading(
+                                Icons.Rounded.Memory, tr(R.string.memory_cards_title), tr(R.string.memory_new_card),
+                                tr(R.string.memory_cards_subtitle, docsState.memoryCards.size, totalLinksCount),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
-                                    Column {
-                                        Text(tr(R.string.memory_cards_title), style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-                                        Text(
-                                            text = tr(R.string.memory_cards_subtitle, docsState.memoryCards.size, totalLinksCount),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = scheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                FilledTonalButton(
-                                    onClick = {
-                                        triggerHaptic()
-                                        creatingNewMemoryCard = true
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    shape = MaterialTheme.shapes.medium,
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(tr(R.string.memory_new_card), style = MaterialTheme.typography.labelSmall)
-                                }
+                                triggerHaptic()
+                                creatingNewMemoryCard = true
                             }
 
                             OutlinedTextField(
@@ -645,11 +636,10 @@ fun PluginsScreen(
                                 filterItems.forEach { (key, label) ->
                                     val sel = memoryFilterMode == key
                                     Surface(
-                                        modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                            triggerHaptic()
+                                        modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.94f) {
                                             memoryFilterMode = key
                                         },
-                                        shape = CircleShape,
+                                        shape = MaterialTheme.shapes.small,
                                         color = if (sel) scheme.primaryContainer else scheme.surfaceContainerLow,
                                         contentColor = if (sel) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
                                         border = BorderStroke(
@@ -696,7 +686,7 @@ fun PluginsScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .bouncyClickable(pressedScale = 0.985f) { editingMemoryCard = card },
+                                .bouncyClickable(focusShape = MaterialTheme.shapes.large, pressedScale = 0.985f) { editingMemoryCard = card },
                             shape = MaterialTheme.shapes.large,
                             color = scheme.surfaceContainer.copy(alpha = surfaceAlpha),
                             contentColor = scheme.onSurface,
@@ -716,7 +706,7 @@ fun PluginsScreen(
                                 ) {
                                     // Category Accent Pill
                                     Surface(
-                                        shape = CircleShape,
+                                        shape = MaterialTheme.shapes.small,
                                         color = catColor.copy(alpha = 0.14f),
                                         border = BorderStroke(0.8.dp, catColor.copy(alpha = 0.40f)),
                                     ) {
@@ -742,7 +732,7 @@ fun PluginsScreen(
                                             triggerHaptic()
                                             docsRepo.toggleMemoryCardPin(card.id)
                                         },
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(48.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.PushPin,
@@ -766,10 +756,11 @@ fun PluginsScreen(
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        itemVerticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         card.tags.take(4).forEach { tag ->
                                             Surface(
-                                                shape = CircleShape,
+                                                shape = MaterialTheme.shapes.small,
                                                 color = scheme.surfaceContainerHigh,
                                             ) {
                                                 Text(
@@ -783,11 +774,10 @@ fun PluginsScreen(
                                         outLinks.forEach { targetId ->
                                             val targetCard = cardMap[targetId] ?: return@forEach
                                             Surface(
-                                                modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                                    triggerHaptic()
+                                                modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.94f) {
                                                     editingMemoryCard = targetCard
                                                 },
-                                                shape = CircleShape,
+                                                shape = MaterialTheme.shapes.small,
                                                 color = scheme.primaryContainer.copy(alpha = 0.65f),
                                                 border = BorderStroke(0.8.dp, scheme.primary.copy(alpha = 0.35f)),
                                             ) {
@@ -810,11 +800,10 @@ fun PluginsScreen(
                                         inLinks.filterNot { it in outLinks }.forEach { srcId ->
                                             val srcCard = cardMap[srcId] ?: return@forEach
                                             Surface(
-                                                modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                                    triggerHaptic()
+                                                modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.94f) {
                                                     editingMemoryCard = srcCard
                                                 },
-                                                shape = CircleShape,
+                                                shape = MaterialTheme.shapes.small,
                                                 color = scheme.tertiaryContainer.copy(alpha = 0.60f),
                                             ) {
                                                 Text(
@@ -834,35 +823,12 @@ fun PluginsScreen(
                     }
                 }
 
-                // 2. Multi Agents.md Section Header
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(Icons.Rounded.Description, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(17.dp))
-                            Text(
-                                text = tr(R.string.agents_docs_title, docsState.agentDocs.size),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = scheme.onBackground,
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                triggerHaptic()
-                                creatingNewAgentDoc = true
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(tr(R.string.agents_new_doc), style = MaterialTheme.typography.labelSmall)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                        DocumentHeading(Icons.Rounded.Description,
+                            tr(R.string.agents_docs_title, docsState.agentDocs.size), tr(R.string.agents_new_doc)) {
+                            triggerHaptic()
+                            creatingNewAgentDoc = true
                         }
                     }
                 }
@@ -871,7 +837,7 @@ fun PluginsScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bouncyClickable(pressedScale = 0.985f) { editingAgentDoc = doc },
+                            .bouncyClickable(focusShape = MaterialTheme.shapes.large, pressedScale = 0.985f) { editingAgentDoc = doc },
                         shape = MaterialTheme.shapes.large,
                         color = scheme.surfaceContainer.copy(alpha = surfaceAlpha),
                         contentColor = scheme.onSurface,
@@ -880,79 +846,70 @@ fun PluginsScreen(
                             color = if (doc.isPrimary) scheme.primary.copy(alpha = 0.5f) else scheme.outlineVariant.copy(alpha = 0.38f),
                         ),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
+                        DocumentCardLayout(summary = {
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                Text(
+                                    text = doc.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = scheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (doc.isPrimary) {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = scheme.primaryContainer,
+                                        contentColor = scheme.onPrimaryContainer,
                                     ) {
                                         Text(
-                                            text = doc.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = scheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
+                                            text = tr(R.string.agents_primary_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = scheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                         )
-                                        if (doc.isPrimary) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = scheme.primaryContainer,
-                                                contentColor = scheme.onPrimaryContainer,
-                                            ) {
-                                                Text(
-                                                    text = tr(R.string.agents_primary_badge),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = scheme.onPrimaryContainer,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                                )
-                                            }
-                                        }
                                     }
-                                    Text(
-                                        text = doc.content.lines().firstOrNull { it.isNotBlank() }?.take(70) ?: tr(R.string.agents_empty_doc),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = scheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
                                 }
+                            }
+                            Text(
+                                text = doc.content.lines().firstOrNull { it.isNotBlank() }?.take(70) ?: tr(R.string.agents_empty_doc),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }) {
+                            IconButton(
+                                onClick = {
+                                    triggerHaptic()
+                                    docsRepo.setPrimaryAgentDoc(doc.name)
+                                    Toast.makeText(context, localizedRes.getString(R.string.agents_set_primary_toast, doc.name), Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (doc.isPrimary) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    contentDescription = tr(R.string.agents_set_primary_cd),
+                                    tint = if (doc.isPrimary) Color(0xFFF59E0B) else scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                            if (docsState.agentDocs.size > 1) {
                                 IconButton(
                                     onClick = {
                                         triggerHaptic()
-                                        docsRepo.setPrimaryAgentDoc(doc.name)
-                                        Toast.makeText(context, localizedRes.getString(R.string.agents_set_primary_toast, doc.name), Toast.LENGTH_SHORT).show()
+                                        val effect = if (doc.isPrimary) R.string.delete_primary_effect else R.string.delete_doc_effect
+                                        localChange.ask(doc.name, effect) {
+                                            deleteDocument { docsRepo.deleteAgentDoc(doc.name) }
+                                        }
                                     },
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = if (doc.isPrimary) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                        contentDescription = tr(R.string.agents_set_primary_cd),
-                                        tint = if (doc.isPrimary) Color(0xFFF59E0B) else scheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
-                                if (docsState.agentDocs.size > 1) {
-                                    IconButton(
-                                        onClick = {
-                                            triggerHaptic()
-                                            docsRepo.deleteAgentDoc(doc.name)
-                                        },
-                                        modifier = Modifier.size(34.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = tr(R.string.action_delete), tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                    }
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = tr(R.string.action_delete), tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -964,7 +921,7 @@ fun PluginsScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bouncyClickable(pressedScale = 0.985f) { showWebSearchConfigSheet = true },
+                            .bouncyClickable(focusShape = MaterialTheme.shapes.large, pressedScale = 0.985f) { showWebSearchConfigSheet = true },
                         shape = MaterialTheme.shapes.large,
                         color = scheme.surfaceContainer.copy(alpha = surfaceAlpha),
                         contentColor = scheme.onSurface,
@@ -1040,11 +997,7 @@ fun PluginsScreen(
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                HeadingActions {
                     Text(
                         text = tr(if (initialCard == null) R.string.memory_editor_new else R.string.memory_editor_edit),
                         style = MaterialTheme.typography.titleLarge,
@@ -1054,10 +1007,13 @@ fun PluginsScreen(
                         TextButton(
                             onClick = {
                                 triggerHaptic()
-                                docsRepo.deleteMemoryCard(initialCard.id)
-                                creatingNewMemoryCard = false
-                                editingMemoryCard = null
-                                Toast.makeText(context, deletedToast, Toast.LENGTH_SHORT).show()
+                                localChange.ask(initialCard.title, R.string.delete_memory_effect) {
+                                    if (deleteDocument { docsRepo.deleteMemoryCard(initialCard.id) }) {
+                                        creatingNewMemoryCard = false
+                                        editingMemoryCard = null
+                                        Toast.makeText(context, deletedToast, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             },
                         ) {
                             Text(tr(R.string.action_delete), color = scheme.error)
@@ -1085,11 +1041,10 @@ fun PluginsScreen(
                         val selected = cardCategory == cat
                         val accent = Color(cat.accentHex)
                         Surface(
-                            modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                triggerHaptic()
+                            modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.94f) {
                                 cardCategory = cat
                             },
-                            shape = CircleShape,
+                            shape = MaterialTheme.shapes.small,
                             color = if (selected) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh,
                             border = BorderStroke(
                                 width = if (selected) 1.2.dp else 0.8.dp,
@@ -1115,34 +1070,8 @@ fun PluginsScreen(
                     shape = MaterialTheme.shapes.medium,
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PushPin,
-                            contentDescription = null,
-                            tint = if (cardPinned) scheme.primary else scheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = tr(R.string.memory_field_pin),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurface,
-                        )
-                    }
-                    Switch(
-                        checked = cardPinned,
-                        onCheckedChange = {
-                            triggerHaptic()
-                            cardPinned = it
-                        },
-                    )
+                PreferenceSwitch(tr(R.string.memory_field_pin), cardPinned, Icons.Rounded.PushPin) {
+                    cardPinned = it
                 }
 
                 OutlinedTextField(
@@ -1170,15 +1099,14 @@ fun PluginsScreen(
                             otherCards.forEach { target ->
                                 val linked = target.id in selectedLinkedIds
                                 Surface(
-                                    modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                        triggerHaptic()
+                                    modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.94f) {
                                         selectedLinkedIds = if (linked) {
                                             selectedLinkedIds - target.id
                                         } else {
                                             selectedLinkedIds + target.id
                                         }
                                     },
-                                    shape = CircleShape,
+                                    shape = MaterialTheme.shapes.small,
                                     color = if (linked) scheme.primaryContainer else scheme.surfaceContainerHigh,
                                     border = BorderStroke(
                                         width = if (linked) 1.2.dp else 0.8.dp,
@@ -1225,12 +1153,11 @@ fun PluginsScreen(
                             backlinkIds.forEach { srcId ->
                                 val srcCard = cardById[srcId] ?: return@forEach
                                 Surface(
-                                    modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
-                                        triggerHaptic()
+                                    modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.94f) {
                                         creatingNewMemoryCard = false
                                         editingMemoryCard = srcCard
                                     },
-                                    shape = CircleShape,
+                                    shape = MaterialTheme.shapes.small,
                                     color = scheme.tertiaryContainer.copy(alpha = 0.7f),
                                 ) {
                                     Text(
@@ -1300,6 +1227,7 @@ fun PluginsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1326,14 +1254,7 @@ fun PluginsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.medium,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(tr(R.string.agents_set_global_primary), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
-                    Switch(checked = asPrimary, onCheckedChange = { asPrimary = it })
-                }
+                PreferenceSwitch(tr(R.string.agents_set_global_primary), asPrimary) { asPrimary = it }
                 Button(
                     onClick = {
                         val saved = docsRepo.writeAgentDoc(docName, docContent, asPrimary)
@@ -1360,41 +1281,14 @@ fun PluginsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(tr(R.string.web_search_sheet_title), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf("auto" to tr(R.string.web_search_builtin_chip), "tavily" to "Tavily", "brave" to "Brave").forEach { (id, label) ->
-                        val sel = provider == id
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .bouncyClickable(pressedScale = 0.95f) { provider = id },
-                            shape = MaterialTheme.shapes.medium,
-                            color = if (sel) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                            contentColor = if (sel) scheme.onPrimaryContainer else scheme.onSurface,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (sel) scheme.onPrimaryContainer else scheme.onSurface,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
+                val providers = listOf("auto" to tr(R.string.web_search_builtin_chip), "tavily" to "Tavily", "brave" to "Brave")
+                ChoiceGroup(providers.map { it.second }, providers.indexOfFirst { it.first == provider }) {
+                    provider = providers[it].first
                 }
                 if (provider != "auto") {
                     val keyPlaceholder = vaultSnapshot.webSearchKeyHint.ifBlank { tr(R.string.web_search_key_hint) }
@@ -1512,8 +1406,8 @@ fun PluginsScreen(
                                     Toast.makeText(context, localizedRes.getString(R.string.plugins_imported_toast, parsed.name), Toast.LENGTH_SHORT).show()
                                     showSkillUrlDialog = false
                                 }
-                                .onFailure { err ->
-                                    Toast.makeText(context, err.message ?: localizedRes.getString(R.string.skill_fetch_failed), Toast.LENGTH_LONG).show()
+                                .onFailure {
+                                    Toast.makeText(context, localizedRes.getString(R.string.skill_fetch_failed), Toast.LENGTH_LONG).show()
                                 }
                             fetching = false
                         }
@@ -1609,8 +1503,8 @@ fun PluginsScreen(
                                     ).show()
                                     showGitHubMcpSheet = false
                                 }
-                                .onFailure { err ->
-                                    Toast.makeText(context, err.message ?: localizedRes.getString(R.string.skill_fetch_failed), Toast.LENGTH_LONG).show()
+                                .onFailure {
+                                    Toast.makeText(context, localizedRes.getString(R.string.skill_fetch_failed), Toast.LENGTH_LONG).show()
                                 }
                             installing = false
                         }
@@ -1631,10 +1525,12 @@ fun PluginsScreen(
         var name by remember { mutableStateOf("") }
         var url by remember { mutableStateOf("") }
         var token by remember { mutableStateOf("") }
+        var invalidUrl by remember { mutableStateOf(false) }
         MoonswellBottomSheet(onDismissRequest = { showAddMcpSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1649,8 +1545,11 @@ fun PluginsScreen(
                 )
                 OutlinedTextField(
                     value = url,
-                    onValueChange = { url = it },
+                    onValueChange = { url = it; invalidUrl = false },
                     label = { Text(tr(R.string.mcp_endpoint_url)) },
+                    isError = invalidUrl,
+                    supportingText = if (invalidUrl) ({ Text(tr(R.string.mcp_invalid_endpoint)) }) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                     placeholder = { Text("https://mcp.example.com/mcp") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -1668,17 +1567,17 @@ fun PluginsScreen(
                 )
                 Button(
                     onClick = {
-                        val added = vault.addOrUpdateMcpServer(null, name, url, token) ?: return@Button
-                        showAddMcpSheet = false
-                        syncingServerId = added.id
-                        scope.launch {
-                            McpHttpClient.discoverTools(added, token.trim())
-                                .onSuccess { tools -> vault.updateMcpDiscovery(added.id, tools, null) }
-                                .onFailure { err -> vault.updateMcpDiscovery(added.id, null, err.message) }
-                            syncingServerId = null
+                        val endpoint = url.trim()
+                        if (ReleasePrivacy.recipient(endpoint).isEmpty()) {
+                            invalidUrl = true
+                            return@Button
                         }
+                        val added = vault.addOrUpdateMcpServer(null, name, endpoint, token) ?: return@Button
+                        showAddMcpSheet = false
+                        revealServer = added.id
+                        synchronize(listOf(added))
                     },
-                    enabled = url.startsWith("http://") || url.startsWith("https://"),
+                    enabled = url.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = MaterialTheme.shapes.medium,
                 ) {
@@ -1690,6 +1589,7 @@ fun PluginsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SkillPluginCard(
     skill: SkillEntry,
@@ -1699,7 +1599,9 @@ private fun SkillPluginCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = LocalMoonswellMotion.current
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable(skill.id) { mutableStateOf(false) }
+    val expansion = tr(if (expanded) R.string.ui_expanded else R.string.ui_collapsed)
+    val toggleLabel = tr(if (expanded) R.string.mcp_collapse else R.string.mcp_expand)
     val isAgentAuthored = skill.sourceLabel == "Agent 自建" || skill.sourceLabel == "Agent Created"
     val displaySourceLabel = when (skill.sourceLabel) {
         "Agent 自建", "Agent Created" -> tr(R.string.plugins_agent_authored)
@@ -1712,8 +1614,7 @@ private fun SkillPluginCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(motion.sizeSpring)
-            .bouncyClickable(pressedScale = 0.985f) { expanded = !expanded },
+            .animateContentSize(motion.sizeSpring),
         shape = MaterialTheme.shapes.large,
         color = scheme.surfaceContainer.copy(alpha = surfaceAlpha),
         contentColor = scheme.onSurface,
@@ -1728,11 +1629,17 @@ private fun SkillPluginCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(skill.name, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
+                Column(modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .semantics { stateDescription = expansion }
+                    .bouncyClickable(pressedScale = .99f, role = Role.Button, onClickLabel = toggleLabel) {
+                        expanded = !expanded
+                    }) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text(skill.name, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Surface(
-                            shape = CircleShape,
+                            shape = MaterialTheme.shapes.small,
                             color = if (isAgentAuthored) scheme.secondaryContainer else scheme.surfaceContainerHigh,
                             contentColor = if (isAgentAuthored) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
                         ) {
@@ -1752,7 +1659,8 @@ private fun SkillPluginCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Switch(checked = skill.enabled, onCheckedChange = onToggle)
+                Switch(checked = skill.enabled, onCheckedChange = onToggle,
+                    modifier = Modifier.semantics { contentDescription = skill.name })
             }
             AnimatedVisibility(visible = expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1770,7 +1678,7 @@ private fun SkillPluginCard(
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = tr(R.string.action_delete), tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -1780,10 +1688,12 @@ private fun SkillPluginCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UnifiedMcpServerCard(
     server: McpServerConfig,
     syncing: Boolean,
+    expandInitially: Boolean,
     surfaceAlpha: Float,
     hasNotifPerm: Boolean,
     hasGalleryPerm: Boolean,
@@ -1796,21 +1706,36 @@ private fun UnifiedMcpServerCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = LocalMoonswellMotion.current
-    var expanded by remember { mutableStateOf(server.isBuiltIn) }
+    var expanded by rememberSaveable(server.id) { mutableStateOf(expandInitially) }
+    val hasTools = server.discoveredTools.isNotEmpty()
+    val expansion = tr(if (expanded) R.string.ui_expanded else R.string.ui_collapsed)
+    val toggleLabel = tr(if (expanded) R.string.mcp_collapse else R.string.mcp_expand)
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(ToolCategory.ALL) }
 
-    val enabledToolCount = server.discoveredTools.count { it.name !in server.disabledTools }
+    fun requirement(name: String): Int? = when {
+        !server.isBuiltIn -> null
+        !availableOnAndroid(name, Build.VERSION.SDK_INT) -> R.string.mcp_needs_single_window
+        name == "gallery_inspect_media" && "gallery_search_media" in server.disabledTools -> R.string.mcp_needs_gallery_search
+        else -> null
+    }
+    val enabledToolCount = if (!server.enabled) 0 else server.discoveredTools.count {
+        it.name !in server.disabledTools && requirement(it.name) == null
+    }
     val isDeclarative = server.url.startsWith("declarative://")
 
-    val filteredTools = remember(server.discoveredTools, searchQuery, selectedCategory) {
-        val q = searchQuery.trim().lowercase()
+    val q = searchQuery.trim().lowercase()
+    val labels = if (q.isEmpty()) emptyMap() else server.discoveredTools.associate { tool ->
+        val description = if (server.isBuiltIn) localizedToolDescription(tool.name, tool.description) else tool.description
+        tool.name to (description + " " + tool.category.localizedLabel()).lowercase()
+    }
+    val filteredTools = remember(server.discoveredTools, q, labels, selectedCategory) {
         server.discoveredTools.filter { t ->
             val catOk = selectedCategory == ToolCategory.ALL || t.category == selectedCategory
             val qOk = q.isEmpty() ||
                 t.name.lowercase().contains(q) ||
                 t.description.lowercase().contains(q) ||
-                t.category.label.lowercase().contains(q)
+                t.category.label.lowercase().contains(q) || labels[t.name]?.contains(q) == true
             catOk && qOk
         }
     }
@@ -1830,58 +1755,74 @@ private fun UnifiedMcpServerCard(
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .bouncyClickable(pressedScale = 0.99f) { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = if (server.isBuiltIn) Icons.Rounded.VerifiedUser else Icons.Rounded.Hub,
-                    contentDescription = null,
-                    tint = if (server.enabled) scheme.primary else scheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(server.name, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-                        val badgeLabel = when {
-                            server.isBuiltIn -> tr(R.string.mcp_badge_builtin)
-                            isDeclarative -> tr(R.string.mcp_badge_declarative)
-                            server.url.contains("127.0.0.1") -> tr(R.string.mcp_badge_bridge)
-                            else -> tr(R.string.mcp_badge_remote)
+                val disclosure = if (hasTools) {
+                    Modifier
+                        .semantics { stateDescription = expansion }
+                        .bouncyClickable(pressedScale = .99f, role = Role.Button, onClickLabel = toggleLabel) {
+                            expanded = !expanded
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = if (server.isBuiltIn) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                            contentColor = if (server.isBuiltIn) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        ) {
+                } else Modifier
+                Row(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).then(disclosure),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = if (server.isBuiltIn) Icons.Rounded.VerifiedUser else Icons.Rounded.Hub,
+                        contentDescription = null,
+                        tint = if (server.enabled) scheme.primary else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                            Text(server.name, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val badgeLabel = when {
+                                server.isBuiltIn -> tr(R.string.mcp_badge_builtin)
+                                isDeclarative -> tr(R.string.mcp_badge_declarative)
+                                server.url.contains("127.0.0.1") -> tr(R.string.mcp_badge_bridge)
+                                else -> tr(R.string.mcp_badge_remote)
+                            }
                             Text(
                                 text = badgeLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (server.isBuiltIn) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                modifier = Modifier.background(
+                                    if (server.isBuiltIn) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                                    MaterialTheme.shapes.small,
+                                ).padding(horizontal = 7.dp, vertical = 2.dp),
                             )
                         }
+                        Text(
+                            text = when {
+                                server.isBuiltIn -> tr(R.string.mcp_enabled_core_count, enabledToolCount, server.discoveredTools.size)
+                                isDeclarative -> server.url
+                                else -> ReleasePrivacy.recipient(server.url)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = if (server.isBuiltIn) 2 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        text = if (server.isBuiltIn) {
-                            tr(R.string.mcp_enabled_core_count, enabledToolCount, server.discoveredTools.size)
-                        } else {
-                            server.url
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (hasTools) {
+                        Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
                 }
-                Switch(checked = server.enabled, onCheckedChange = onToggleServer)
+                Switch(checked = server.enabled, onCheckedChange = onToggleServer,
+                    modifier = Modifier.semantics { contentDescription = server.name })
             }
 
-            if (!server.lastError.isNullOrBlank()) {
+            val failed = !server.lastError.isNullOrBlank()
+            if (!syncing && failed) {
                 Text(
-                    text = server.lastError,
+                    text = tr(if (server.lastSyncMs == null) R.string.plugins_conn_failed else R.string.plugins_sync_failed),
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.error,
                 )
@@ -1904,10 +1845,12 @@ private fun UnifiedMcpServerCard(
                             Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = if (syncing) tr(R.string.plugins_syncing) else tr(R.string.mcp_sync_tools_count, enabledToolCount, server.discoveredTools.size),
+                                text = when {
+                                    syncing -> tr(R.string.plugins_syncing)
+                                    failed -> tr(R.string.usage_retry)
+                                    else -> tr(R.string.mcp_sync_tools_count, enabledToolCount, server.discoveredTools.size)
+                                },
                                 style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                softWrap = false,
                             )
                         }
                     } else {
@@ -1917,11 +1860,6 @@ private fun UnifiedMcpServerCard(
                             color = scheme.primary,
                             modifier = Modifier.weight(1f),
                         )
-                    }
-                    if (server.discoveredTools.isNotEmpty()) {
-                        IconButton(onClick = { expanded = !expanded }) {
-                            Icon(Icons.Rounded.ExpandMore, contentDescription = tr(R.string.mcp_expand), tint = scheme.onSurfaceVariant)
-                        }
                     }
                     IconButton(onClick = onDelete) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = tr(R.string.action_delete), tint = scheme.onSurfaceVariant)
@@ -1940,7 +1878,7 @@ private fun UnifiedMcpServerCard(
                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(17.dp)) },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
+                                    IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(48.dp)) {
                                         Icon(Icons.Rounded.Close, contentDescription = tr(R.string.chat_clear), modifier = Modifier.size(15.dp))
                                     }
                                 }
@@ -1966,8 +1904,8 @@ private fun UnifiedMcpServerCard(
                                     server.discoveredTools.count { it.category == cat }
                                 }
                                 Surface(
-                                    modifier = Modifier.bouncyClickable(pressedScale = 0.94f) { selectedCategory = cat },
-                                    shape = CircleShape,
+                                    modifier = Modifier.bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.94f) { selectedCategory = cat },
+                                    shape = MaterialTheme.shapes.small,
                                     color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
                                     contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
                                 ) {
@@ -1993,7 +1931,9 @@ private fun UnifiedMcpServerCard(
                         )
                     } else {
                         filteredTools.forEach { t ->
-                            val on = t.name !in server.disabledTools
+                            val prerequisite = requirement(t.name)
+                            val on = t.name !in server.disabledTools && prerequisite == null
+                            val toolDescText = if (server.isBuiltIn) localizedToolDescription(t.name, t.description) else t.description
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = scheme.surfaceContainerLow,
@@ -2020,7 +1960,7 @@ private fun UnifiedMcpServerCard(
                                             )
                                             if (server.isBuiltIn) {
                                                 Surface(
-                                                    shape = CircleShape,
+                                                    shape = MaterialTheme.shapes.small,
                                                     color = scheme.surfaceContainerHigh,
                                                     contentColor = scheme.onSurfaceVariant,
                                                 ) {
@@ -2039,7 +1979,7 @@ private fun UnifiedMcpServerCard(
                                                 ToolRiskLevel.EXTERNAL -> scheme.tertiary
                                             }
                                             Surface(
-                                                shape = CircleShape,
+                                                shape = MaterialTheme.shapes.small,
                                                 color = riskColor.copy(alpha = 0.14f),
                                                 contentColor = riskColor,
                                             ) {
@@ -2051,7 +1991,6 @@ private fun UnifiedMcpServerCard(
                                                 )
                                             }
                                         }
-                                        val toolDescText = localizedToolDescription(t.name, t.description)
                                         if (toolDescText.isNotBlank()) {
                                             Text(
                                                 text = toolDescText,
@@ -2061,9 +2000,12 @@ private fun UnifiedMcpServerCard(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        t.requiredAndroidPermission?.let { osPerm ->
-                                            val isGallery = osPerm == Manifest.permission.READ_MEDIA_IMAGES ||
-                                                osPerm == Manifest.permission.READ_MEDIA_VIDEO
+                                        if (prerequisite != null) {
+                                            Text(tr(prerequisite), style = MaterialTheme.typography.labelMedium,
+                                                color = scheme.primary)
+                                        } else t.requiredAndroidPermission?.let { osPerm ->
+                                            val isGallery = osPerm == VaultRepository.PERM_MEDIA_IMAGES ||
+                                                osPerm == VaultRepository.PERM_MEDIA_VIDEO
                                             val isA11y = VaultRepository.normalizeToolPermission(osPerm) ==
                                                 VaultRepository.PERM_ACCESSIBILITY_PHONE_USE
                                             val granted = when {
@@ -2088,8 +2030,8 @@ private fun UnifiedMcpServerCard(
                                             Surface(
                                                 modifier = Modifier
                                                     .padding(top = 2.dp)
-                                                    .bouncyClickable(pressedScale = 0.95f) { onRequestOsPermission(osPerm) },
-                                                shape = CircleShape,
+                                                    .bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.95f) { onRequestOsPermission(osPerm) },
+                                                shape = MaterialTheme.shapes.small,
                                                 color = if (granted) Color(0xFF10B981).copy(alpha = 0.14f) else scheme.errorContainer,
                                                 contentColor = if (granted) Color(0xFF059669) else scheme.onErrorContainer,
                                             ) {
@@ -2106,7 +2048,8 @@ private fun UnifiedMcpServerCard(
                                     }
                                     Switch(
                                         checked = on && server.enabled,
-                                        enabled = server.enabled,
+                                        enabled = server.enabled && prerequisite == null,
+                                        modifier = Modifier.semantics { contentDescription = toolDescText.ifBlank { t.name } },
                                         onCheckedChange = { onToggleTool(t.name, it) },
                                     )
                                 }
@@ -2144,10 +2087,11 @@ private fun ManagedArchiveCard(
             ) {
                 Icon(Icons.Rounded.Terminal, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                         Text(archive.displayName, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                         Surface(
-                            shape = CircleShape,
+                            shape = MaterialTheme.shapes.small,
                             color = scheme.secondaryContainer,
                             contentColor = scheme.onSecondaryContainer,
                         ) {
@@ -2167,7 +2111,7 @@ private fun ManagedArchiveCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = tr(R.string.mcp_archive_delete_cd), tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
@@ -2223,6 +2167,58 @@ private fun ManagedArchiveCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun DocumentHeading(
+    icon: ImageVector, title: String, action: String, subtitle: String? = null, onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    HeadingActions {
+        Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(20.dp), tint = colors.primary)
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant)
+            }
+        }
+        FilledTonalButton(
+            onClick = onClick, shape = MaterialTheme.shapes.medium,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Icon(Icons.Rounded.Add, null, Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(action, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** Keep both icon targets intact. On compact rows the actions sit below the filename. */
+@Composable
+internal fun DocumentCardLayout(
+    summary: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    Layout(content = {
+        Column { summary() }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+    }, modifier = Modifier.fillMaxWidth().padding(14.dp)) { children, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val buttons = children[1].measure(loose)
+        val gap = 8.dp.roundToPx()
+        val beside = constraints.maxWidth - buttons.width - gap
+        // Reserve at least ten typical title characters at the current text scale.
+        val stack = beside < 148.sp.roundToPx()
+        val text = children[0].measure(loose.copy(maxWidth = if (stack) constraints.maxWidth else beside))
+        val height = if (stack) text.height + gap + buttons.height else maxOf(text.height, buttons.height)
+        layout(constraints.maxWidth, height) {
+            text.placeRelative(0, if (stack) 0 else (height - text.height) / 2)
+            buttons.placeRelative(constraints.maxWidth - buttons.width,
+                if (stack) text.height + gap else (height - buttons.height) / 2)
         }
     }
 }

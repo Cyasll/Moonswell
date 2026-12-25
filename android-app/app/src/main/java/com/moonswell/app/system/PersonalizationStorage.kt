@@ -7,6 +7,8 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.moonswell.app.R
+import com.moonswell.app.data.VisualBrandingConfig
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
@@ -245,32 +247,51 @@ object IcoCurDecoder {
     private fun readI32LE(b: ByteArray, off: Int): Int = readU32LE(b, off)
 }
 
+internal class MediaImportFailure(val messageId: Int) : IllegalArgumentException()
+
 object PersonalizationStorage {
+    // Use a distinct file until the new preference has been durably written. A new path
+    // also invalidates Android's typeface cache on a second import with the same extension.
+    internal fun stageAsset(dir: File, prefix: String, suffix: String, write: (File) -> Unit): File {
+        dir.mkdirs()
+        val candidate = File.createTempFile("${prefix}_", ".$suffix", dir)
+        var ready = false
+        try {
+            write(candidate)
+            check(candidate.length() > 0L)
+            ready = true
+            return candidate
+        } finally {
+            if (!ready) candidate.delete()
+        }
+    }
+
+    /** Limit cleanup to our own copies, including the fixed filenames used in 1.0.2. */
+    internal fun releaseReplaced(files: File, previous: VisualBrandingConfig, current: VisualBrandingConfig) {
+        fun release(old: String, next: String, dir: String, pattern: String) {
+            if (old.isBlank() || old == next) return
+            val file = File(old)
+            if (file.parentFile == File(files, dir) && file.name.matches(Regex(pattern))) {
+                runCatching { file.delete() }
+            }
+        }
+        release(previous.customFontPath, current.customFontPath, "fonts", "user_font(_-?[0-9]+)?[.](ttf|ttc|otf)")
+        release(previous.wallpaperPath, current.wallpaperPath, "wallpapers", "backdrop(_-?[0-9]+)?[.]jpg")
+        release(previous.customCursorPath, current.customCursorPath, "cursors", "phone_cursor(_-?[0-9]+)?[.]png")
+    }
+
 
     fun importFontFromUri(context: Context, uri: Uri): Result<ImportedFontResult> = runCatching {
         val rawName = queryDisplayName(context, uri) ?: "custom_font.ttf"
         val ext = rawName.substringAfterLast('.', "ttf").lowercase()
-        require(ext in listOf("ttf", "otf", "ttc")) {
-            context.getString(R.string.visual_font_format_error)
+        if (ext !in listOf("ttf", "otf", "ttc")) throw MediaImportFailure(R.string.visual_font_format_error)
+        val target = stageAsset(File(context.filesDir, "fonts"), "user_font", ext) { file ->
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(file).use { output -> input.copyTo(output) }
+            } ?: throw MediaImportFailure(R.string.visual_font_read_error)
+            val font = runCatching { Typeface.createFromFile(file) }.getOrNull()
+            if (font == null || font == Typeface.DEFAULT) throw MediaImportFailure(R.string.visual_font_invalid_error)
         }
-
-        val dir = File(context.filesDir, "fonts").apply { mkdirs() }
-        val tempFile = File(dir, "candidate_font.$ext")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(tempFile).use { output -> input.copyTo(output) }
-        } ?: error(context.getString(R.string.visual_font_read_error))
-
-        // Validate font file integrity before committing
-        val loaded = runCatching { Typeface.createFromFile(tempFile) }.getOrNull()
-        if (loaded == null || loaded == Typeface.DEFAULT) {
-            tempFile.delete()
-            error(context.getString(R.string.visual_font_invalid_error))
-        }
-
-        val target = File(dir, "user_font.$ext")
-        dir.listFiles()?.filter { it != tempFile }?.forEach { it.delete() }
-        tempFile.renameTo(target)
-
         ImportedFontResult(
             filePath = target.absolutePath,
             displayName = rawName.substringBeforeLast('.'),
@@ -285,10 +306,10 @@ object PersonalizationStorage {
         val bitmap = decodeScaledBitmap(context, uri, maxDimension)
             ?: error(context.getString(R.string.visual_image_read_error))
 
-        val dir = File(context.filesDir, "wallpapers").apply { mkdirs() }
-        val outFile = File(dir, "backdrop.jpg")
-        FileOutputStream(outFile).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+        val outFile = stageAsset(File(context.filesDir, "wallpapers"), "backdrop", "jpg") { file ->
+            FileOutputStream(file).use { output ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output))
+            }
         }
         ImportedWallpaperResult(filePath = outFile.absolutePath, previewBitmap = bitmap)
     }
@@ -311,22 +332,35 @@ object PersonalizationStorage {
     ): Result<ImportedCursorResult> = runCatching {
         val displayName = queryDisplayName(context, uri) ?: "custom_cursor.png"
         val ext = displayName.substringAfterLast('.', "").lowercase()
-        val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: error(context.getString(R.string.visual_cursor_read_error))
-        require(rawBytes.isNotEmpty() && rawBytes.size <= 8 * 1024 * 1024) {
-            context.getString(R.string.visual_cursor_size_error)
-        }
+        val rawBytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val data = ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (data.size() + count > 8 * 1024 * 1024) throw MediaImportFailure(R.string.visual_cursor_size_error)
+                data.write(buffer, 0, count)
+            }
+            if (data.size() == 0) throw MediaImportFailure(R.string.visual_cursor_size_error)
+            data.toByteArray()
+        } ?: throw MediaImportFailure(R.string.visual_cursor_read_error)
 
         val decodedTriple: Triple<Bitmap, Float, Float>?
         val formatLabel: String
 
         if (ext in listOf("ico", "cur") || IcoCurDecoder.isIcoOrCur(rawBytes)) {
             decodedTriple = IcoCurDecoder.decodeToBitmapWithHotspot(rawBytes)
-                ?: error(context.getString(R.string.visual_cursor_decode_error))
+                ?: throw MediaImportFailure(R.string.visual_cursor_decode_error)
             formatLabel = if (ext == "cur" || (rawBytes.size >= 4 && rawBytes[2].toInt() == 2)) "CUR" else "ICO"
         } else {
-            val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
-                ?: error(context.getString(R.string.visual_cursor_format_error))
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+            val largest = max(bounds.outWidth, bounds.outHeight)
+            if (largest <= 0) throw MediaImportFailure(R.string.visual_cursor_format_error)
+            val options = BitmapFactory.Options()
+            while (largest / options.inSampleSize > sizePx * 2) options.inSampleSize *= 2
+            val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, options)
+                ?: throw MediaImportFailure(R.string.visual_cursor_format_error)
             decodedTriple = Triple(bmp, 0.5f, 0.5f)
             formatLabel = if (ext.isNotBlank()) ext.uppercase() else "PNG"
         }
@@ -349,10 +383,10 @@ object PersonalizationStorage {
         }
         if (finalBmp != fitted) fitted.recycle()
 
-        val dir = File(context.filesDir, "cursors").apply { mkdirs() }
-        val outFile = File(dir, "phone_cursor.png")
-        FileOutputStream(outFile).use { out ->
-            finalBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        val outFile = stageAsset(File(context.filesDir, "cursors"), "phone_cursor", "png") { file ->
+            FileOutputStream(file).use { output ->
+                check(finalBmp.compress(Bitmap.CompressFormat.PNG, 100, output))
+            }
         }
         ImportedCursorResult(
             filePath = outFile.absolutePath,
@@ -397,10 +431,6 @@ object PersonalizationStorage {
         if (w <= 0 || h <= 0) return false
         val corners = listOf(bmp.getPixel(0, 0), bmp.getPixel(w, 0), bmp.getPixel(0, h), bmp.getPixel(w, h))
         return corners.any { android.graphics.Color.alpha(it) < 220 }
-    }
-
-    fun deleteWallpaper(path: String) {
-        if (path.isNotBlank()) runCatching { File(path).delete() }
     }
 
     fun loadWallpaperBitmap(path: String): Bitmap? {

@@ -1,6 +1,6 @@
 # Moonswell Mobile Protocol Specification (v1.0)
 
-This protocol connects the Moonswell Android app to a bridge over WebSocket. Use the Python reference bridge or implement an adapter in the language of your choice.
+This document describes the historical WebSocket protocol used by the [Python reference bridge](../mcp-bridge/). Android 1.0.3 release builds disable computer pairing. The [Android debug protocol](../android-app/docs/computer-link-v1.md) is a separate experiment. See [MCP Bridge plans](../TODO.md#english) for the proposed macOS and Codex integration.
 
 ## 1. Transport
 

@@ -2,7 +2,10 @@ package com.moonswell.app.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.widget.Toast
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Storage
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,10 +54,24 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
     val settingsContext = LocalActivity.current ?: context
     val scheme = MaterialTheme.colorScheme
     val surfaceAlpha = if (LocalSurfaceFrosted.current) 0.78f else 0.94f
-    val revokedMessage = tr(R.string.release_revoked)
+    val permission = Manifest.permission.ACCESS_MEDIA_LOCATION
+    fun allowed() = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(allowed()) }
+    var showData by rememberSaveable { mutableStateOf(false) }
+    var revoke by rememberSaveable { mutableStateOf(false) }
+    var revoked by rememberSaveable { mutableStateOf(false) }
+    var denied by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(context) {
+        granted = allowed()
+        if (granted) denied = false
+        onPauseOrDispose { }
+    }
     var showLocation by rememberSaveable { mutableStateOf(false) }
     var showNotices by rememberSaveable { mutableStateOf(false) }
-    val requestLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val requestLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        denied = !it
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -74,25 +91,36 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
             }
         }
         item {
-            Text(
-                text = tr(R.string.release_privacy_body),
-                modifier = Modifier.padding(horizontal = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-        item {
             SettingsGroupSection(surfaceAlpha = surfaceAlpha) {
+                SettingsNavRow(
+                    icon = Icons.Rounded.Storage,
+                    iconBg = scheme.primaryContainer,
+                    iconTint = scheme.onPrimaryContainer,
+                    title = tr(R.string.privacy_data),
+                    onClick = { showData = true },
+                )
+                SettingsNavRow(
+                    icon = Icons.Rounded.LocationOn,
+                    iconBg = scheme.tertiaryContainer,
+                    iconTint = scheme.onTertiaryContainer,
+                    title = tr(R.string.privacy_photo),
+                    subtitle = tr(when {
+                        granted -> R.string.privacy_granted
+                        denied -> R.string.privacy_location_settings
+                        else -> R.string.privacy_not_granted
+                    }),
+                    onClick = {
+                        if (denied || granted) AppNotificationManager.openAppDetailsSettings(settingsContext)
+                        else showLocation = true
+                    },
+                )
                 SettingsNavRow(
                     icon = Icons.Rounded.Shield,
                     iconBg = scheme.secondaryContainer,
                     iconTint = scheme.onSecondaryContainer,
                     title = tr(R.string.release_revoke),
-                    onClick = {
-                        AgentExecutionManager.stopActiveTurn(context)
-                        ReleasePrivacy.revoke(context)
-                        Toast.makeText(context, revokedMessage, Toast.LENGTH_SHORT).show()
-                    },
+                    subtitle = if (revoked) tr(R.string.release_revoked) else null,
+                    onClick = { revoke = true },
                 )
                 SettingsNavRow(
                     icon = Icons.Rounded.Settings,
@@ -100,13 +128,6 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
                     iconTint = scheme.onPrimaryContainer,
                     title = tr(R.string.release_os_settings),
                     onClick = { AppNotificationManager.openAppDetailsSettings(settingsContext) },
-                )
-                SettingsNavRow(
-                    icon = Icons.Rounded.LocationOn,
-                    iconBg = scheme.tertiaryContainer,
-                    iconTint = scheme.onTertiaryContainer,
-                    title = tr(R.string.release_photo_location),
-                    onClick = { showLocation = true },
                 )
                 SettingsNavRow(
                     icon = Icons.Rounded.Description,
@@ -119,14 +140,35 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
         }
     }
 
+    if (showData) {
+        AlertDialog(onDismissRequest = { showData = false },
+            title = { Text(tr(R.string.privacy_data)) },
+            text = { Text(tr(R.string.release_privacy_body), Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = { showData = false }) { Text(tr(R.string.action_close)) }
+            })
+    }
+    if (revoke) {
+        PrivacyDialog(
+            title = tr(R.string.release_revoke),
+            detail = tr(R.string.privacy_revoke_body),
+            confirm = tr(R.string.privacy_stop_revoke),
+            onConfirm = {
+                revoke = false
+                AgentExecutionManager.stopActiveTurn(context)
+                ReleasePrivacy.revoke(context)
+                revoked = true
+            },
+            onDismiss = { revoke = false },
+        )
+    }
     if (showLocation) {
         PrivacyDialog(
             title = tr(R.string.release_photo_location),
             detail = tr(R.string.release_photo_explain),
             onConfirm = {
                 showLocation = false
-                val permission = Manifest.permission.ACCESS_MEDIA_LOCATION
-                if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+                if (allowed()) {
                     AppNotificationManager.openAppDetailsSettings(settingsContext)
                 } else {
                     requestLocation.launch(permission)

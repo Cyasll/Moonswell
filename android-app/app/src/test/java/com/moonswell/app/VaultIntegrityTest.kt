@@ -36,6 +36,26 @@ class VaultIntegrityTest {
         assertEquals(setOf("web_search"), core.disabledTools)
     }
 
+    @Test fun lateOrEmptyDiscoveryCannotReplaceExistingModels() {
+        var serial = 0
+        val vault = repo { "enc_v1:test:fixture_${++serial}" }
+        fun card(id: String?, key: String) = vault.addOrUpdateApiCard(
+            id, "Test", ProviderType.OPENAI, "", key, null, true, "manual",
+        )!!
+        val original = card(null, "fixture")
+        assertTrue(vault.updateCardModels(original.id, listOf("one", "manual", "", "one"), original))
+        assertFalse(vault.updateCardModels(original.id, listOf(" "), original))
+        assertEquals(listOf("one", "manual"), vault.state.value.apiCards.single().availableModels)
+        assertEquals("manual", vault.state.value.apiCards.single().selectedModelId)
+        val current = card(original.id, "new-fixture")
+        val before = vault.state.value
+        assertFalse(vault.updateCardModels(current.id, listOf("stale"), original))
+        assertEquals(before, vault.state.value)
+        vault.deleteApiCard(current.id)
+        assertFalse(vault.updateCardModels(current.id, listOf("late"), current))
+        assertTrue(vault.state.value.apiCards.isEmpty())
+    }
+
     @Test fun oldCursorStylesKeepTheirSelection() {
         assertEquals("moonswell_crest", PhoneCursorStyle.fromId("moonflow_crest").id)
         assertEquals("moonswell_droplet", PhoneCursorStyle.fromId("moonflow_droplet").id)
@@ -43,6 +63,90 @@ class VaultIntegrityTest {
 
     @Test fun missingKeystoreNeverReturnsPlaintext() {
         assertThrows(KeystoreCrypto.EncryptionUnavailable::class.java) { KeystoreCrypto.encrypt("fixture-only") }
+    }
+
+    @Test fun accountReplacementInvalidatesAllAffectedScopesWithoutDependingOnUrl() {
+        var serial = 0
+        val vault = repo { "enc_v1:test:fixture_${++serial}" }
+        fun card(id: String?, label: String, token: String?) = vault.addOrUpdateApiCard(
+            id, label, ProviderType.OPENAI, "", token, null, true, "mock",
+        )!!
+        val first = card(null, "A", "fixture")
+        val active = vault.state.value.activeSession!!
+        assertTrue(vault.setMode(active.id, PermissionTemplate.FULL_ACCESS, confirmed = true))
+        val granted = vault.state.value.activeSession!!
+        val key = com.moonswell.app.security.ReleasePrivacy.endpointKey(first)
+        val renamed = card(first.id, "B", null)
+        assertEquals(key, com.moonswell.app.security.ReleasePrivacy.endpointKey(renamed))
+        vault.updateCardModels(first.id, listOf("mock", "mock-2"))
+        assertEquals(granted.permissionRevision, vault.state.value.activeSession!!.permissionRevision)
+        val replaced = card(first.id, "B", "fixture2")
+        val after = vault.state.value.activeSession!!
+        assertNotEquals(key, com.moonswell.app.security.ReleasePrivacy.endpointKey(replaced))
+        assertTrue(after.permissionRevision > granted.permissionRevision)
+        assertEquals(PermissionTemplate.STRICT, after.permissionTemplate)
+        assertEquals(replaced.id, after.boundCardId)
+        assertTrue(vault.setMode(active.id, PermissionTemplate.FULL_ACCESS, confirmed = true))
+        vault.deleteApiCard(first.id)
+        assertEquals(PermissionTemplate.STRICT, vault.state.value.activeSession!!.permissionTemplate)
+    }
+
+    @Test fun changedExternalDestinationDropsDiscoveryAndRequiresNewApproval() {
+        val vault = repo()
+        val server = vault.addOrUpdateMcpServer(null, "demo", "https://fixture.local/", "test")!!
+        val original = McpToolInfo("lookup")
+        assertTrue(vault.updateMcpDiscovery(server, listOf(original)))
+        vault.toggleMcpServer(server.id, true)
+        val session = vault.state.value.activeSession!!
+        vault.setMode(session.id, PermissionTemplate.FULL_ACCESS, confirmed = true)
+        val start = vault.state.value.activeSession!!
+        assertTrue(vault.updateMcpDiscovery(server, listOf(original)))
+        assertEquals(start.permissionRevision, vault.state.value.activeSession!!.permissionRevision)
+        val next = vault.addOrUpdateMcpServer(server.id, "renamed", "https://changed.local/", null)!!
+        assertFalse(next.enabled)
+        assertTrue(next.encryptedBearerToken.isBlank())
+        assertTrue(next.discoveredTools.isEmpty())
+        assertFalse(vault.updateMcpDiscovery(server, listOf(original)))
+        assertFalse(vault.updateMcpDiscovery(server, null))
+        assertEquals(next, vault.state.value.mcpServers.single { it.id == server.id })
+        assertTrue(vault.state.value.activeSession!!.permissionRevision > start.permissionRevision)
+        assertEquals(PermissionTemplate.STRICT, vault.state.value.activeSession!!.permissionTemplate)
+        assertNull(vault.addOrUpdateMcpServer(VaultRepository.BUILTIN_CORE_MCP_ID, "fake", next.url, null))
+    }
+
+    @Test fun failedDiscoveryKeepsToolsAndTimeAndIgnoresReplacedCredentials() {
+        val vault = repo { value -> "enc_v1:test:$value" }
+        val server = vault.addOrUpdateMcpServer(null, "demo", "https://fixture.local/", "demo")!!
+        val tools = listOf(McpToolInfo("lookup"))
+        fun current() = vault.state.value.mcpServers.single { it.id == server.id }
+        assertTrue(vault.updateMcpDiscovery(server, tools))
+        val success = current()
+        assertNotNull(success.lastSyncMs)
+        assertTrue(vault.updateMcpDiscovery(server, null))
+        assertEquals(success.copy(lastError = "sync"), current())
+        assertTrue(vault.updateMcpDiscovery(server, tools))
+        assertNull(current().lastError)
+        val replaced = vault.addOrUpdateMcpServer(server.id, "demo", server.url, "other")!!
+        assertFalse(vault.updateMcpDiscovery(server, tools))
+        assertEquals(replaced, current())
+        vault.deleteMcpServer(server.id)
+        assertFalse(vault.updateMcpDiscovery(replaced, null))
+    }
+
+    @Test fun globalRevokeDowngradesFullAccessAcrossInactiveChatsAndExpiresSessionGrants() {
+        val vault = repo()
+        val old = vault.state.value.activeSession!!
+        assertTrue(vault.setMode(old.id, PermissionTemplate.FULL_ACCESS, confirmed = true))
+        val enabled = vault.state.value.activeSession!!
+        val request = com.moonswell.app.harness.ToolAccess.request(enabled, vault.state.value,
+            com.moonswell.app.harness.WireToolCall("c", "phone_ui_tree", "{}"), "card", "https://test.local", "app", false)
+        com.moonswell.app.harness.SessionGrants.grant(request.scope)
+        vault.createNewSession()
+        vault.revokeSessionAccess()
+        val retired = vault.state.value.sessions.single { it.id == old.id }
+        assertEquals(PermissionTemplate.STRICT, retired.permissionTemplate)
+        assertTrue(retired.permissionRevision > enabled.permissionRevision)
+        assertFalse(com.moonswell.app.harness.SessionGrants.allows(request.scope))
     }
 
     @Test fun failedEncryptionPreservesCardTokenAndSearchCredentials() {

@@ -363,7 +363,7 @@ class WorkspaceDocsRepository(context: Context) {
         const val MAX_MEMORY_PROMPT_CHARS = 2800
         const val MAX_AGENTS_PROMPT_CHARS = 3200
 
-        private val DEFAULT_AGENTS_MD = """
+        internal val LEGACY_DEFAULT_AGENTS_MD = """
             # Moonswell Primary AGENTS.md
 
             - 默认使用清晰简洁的语言回复（跟随用户提问语言），优先给出结论与可执行结果。
@@ -373,6 +373,23 @@ class WorkspaceDocsRepository(context: Context) {
             - 发现用户的长期偏好、长期项目、人物或重要约定时，主动用 `memory_upsert` 维护结构化记忆卡片，并用 `memory_link` 或 `[[卡片ID]]` 建立相互关联；需要深入回忆时调用 `memory_read(id, include_linked=true)` 沿关联图谱读取。
             - **Phone Use 5 步 SOP**：① 直达入口：优先 `device_launch_app` 直开目标应用，严禁在桌面翻页找图标；② 语义优先：首选 `phone_ui_tree` 或 `phone_tap_text`，仅控件树缺失/纯图图标时再用 `phone_screenshot`；③ 善用动作自带的 `ui_after` 直接决策下一步，避免重复查树；④ 遇加载中调 `phone_wait`，同界面两次无变化则截屏或返回；⑤ 遇密码、短信验证码、人机校验、登录或支付确认时，切勿直接放弃结束，请调用 `phone_request_user_handoff` 暂停等待用户手动完成后再继续执行。
         """.trimIndent()
+
+        private val DEFAULT_AGENTS_MD = """
+            # Moonswell Primary AGENTS.md
+
+            - 跟随用户的语言，先给出结论或可执行的结果。
+            - 只使用本次请求提供的工具，尊重拒绝、暂停和人工接管。
+            - 查阅资料时给出来源。对话中不要求用户提供密码或验证码。
+        """.trimIndent()
+
+        /** Replace only the exact shipped template during prompt assembly. Never rewrite user files.
+         * Device- and session-specific instructions are generated from the live tool catalogue. */
+        internal fun instructionText(doc: AgentDocFile): String {
+            val content = doc.content.trim()
+            return if (doc.name == DEFAULT_PRIMARY_AGENTS_DOC && content == LEGACY_DEFAULT_AGENTS_MD) {
+                DEFAULT_AGENTS_MD
+            } else content
+        }
 
         private val DEFAULT_MEMORY_MD = """
             # Memory.md
@@ -536,7 +553,7 @@ class WorkspaceDocsRepository(context: Context) {
         if (docs.size <= 1) return false // Always retain at least one primary AGENTS.md
         val existing = readAgentDoc(rawName) ?: return false
         val file = File(agentsDir, existing.name)
-        if (file.exists()) file.delete()
+        if (file.exists() && !file.delete()) return false
         if (existing.isPrimary) {
             val nextPrimary = docs.firstOrNull { !it.name.equals(existing.name, ignoreCase = true) }?.name
                 ?: DEFAULT_PRIMARY_AGENTS_DOC
@@ -669,7 +686,7 @@ class WorkspaceDocsRepository(context: Context) {
     fun deleteMemoryCard(idOrTitle: String): Boolean {
         val target = readMemoryCard(idOrTitle) ?: return false
         val file = File(memoriesDir, "${target.id}.md")
-        if (file.exists()) file.delete()
+        if (file.exists() && !file.delete()) return false
         // Remove dangling YAML references in remaining cards
         _state.value.memoryCards
             .filter { it.id != target.id && target.id in it.linkedIds }
@@ -756,7 +773,11 @@ class WorkspaceDocsRepository(context: Context) {
      * 1. Primary `AGENTS.md` + any extra session-attached `Agents.md` docs;
      * 2. Progressive-disclosure Long-Term Memory Graph (Pinned full cards + 1-line-per-card link index).
      */
-    fun buildPromptInjection(extraSessionDocNames: List<String> = emptyList()): String = buildString {
+    fun buildPromptInjection(
+        extraSessionDocNames: List<String> = emptyList(),
+        includeAgents: Boolean = true,
+        includeMemory: Boolean = true,
+    ): String = buildString {
         val cur = _state.value
         val mountedDocs = linkedMapOf<String, AgentDocFile>()
         cur.primaryDoc?.let { mountedDocs[it.name] = it }
@@ -766,10 +787,10 @@ class WorkspaceDocsRepository(context: Context) {
             }
         }
 
-        if (mountedDocs.isNotEmpty()) {
+        if (includeAgents && mountedDocs.isNotEmpty()) {
             var remaining = MAX_AGENTS_PROMPT_CHARS
             mountedDocs.values.forEach { doc ->
-                val text = doc.content.trim()
+                val text = instructionText(doc)
                 if (text.isNotEmpty() && remaining > 120) {
                     val clipped = text.take(remaining)
                     appendLine("\n## Mounted Instruction Document: ${doc.name}" + if (doc.isPrimary) " (Primary)" else "")
@@ -779,6 +800,7 @@ class WorkspaceDocsRepository(context: Context) {
             }
         }
 
+        if (!includeMemory) return@buildString
         val memBlock = buildMemoryPromptBlock(cur.memoryCards, cur.outgoingLinks, MAX_MEMORY_PROMPT_CHARS)
         if (memBlock.isNotBlank()) {
             append(memBlock)

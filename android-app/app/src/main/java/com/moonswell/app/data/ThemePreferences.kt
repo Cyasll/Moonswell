@@ -174,6 +174,14 @@ enum class PhoneCursorStyle(
     }
 }
 
+enum class ArtworkStyle(val id: String) {
+    MOONSWELL("moonswell"), EXPRESSIVE("expressive"), ORBIT("orbit"), ECLIPSE("eclipse");
+
+    companion object {
+        fun fromId(id: String?) = entries.find { it.id == id } ?: MOONSWELL
+    }
+}
+
 enum class ThinkingThumbStyle(
     val id: String,
     val label: String,
@@ -221,7 +229,17 @@ data class VisualBrandingConfig(
     val customCursorHotspotY: Float = 0.5f,
     val customCursorRevision: Long = 0L,
     val thinkingThumbStyle: ThinkingThumbStyle = ThinkingThumbStyle.LUNAR_PHASE,
-)
+    val thinkingStyle: ArtworkStyle = ArtworkStyle.MOONSWELL,
+    val cursorArt: ArtworkStyle = ArtworkStyle.MOONSWELL,
+    val capsuleArt: ArtworkStyle = ArtworkStyle.MOONSWELL,
+) {
+    /** Switching back to the new vector pointer never deletes a custom image or its hotspot. */
+    fun withPhoneStyle(style: ArtworkStyle) = copy(
+        phoneCursorStyle = PhoneCursorStyle.MOONSWELL_DROPLET,
+        cursorArt = style, capsuleArt = style,
+    )
+    fun withPointer(style: ArtworkStyle) = copy(phoneCursorStyle = PhoneCursorStyle.MOONSWELL_DROPLET, cursorArt = style)
+}
 
 data class LayoutConfig(
     val dockOrder: List<DockTabId> = DockTabId.entries,
@@ -230,7 +248,7 @@ data class LayoutConfig(
     val showTelemetryHudBar: Boolean = true,
     val showQuickPrompts: Boolean = true,
     val newSessionWidget: NewSessionWidgetOption = NewSessionWidgetOption.GITHUB_HEATMAP,
-    val defaultPermissionTemplate: PermissionTemplate = PermissionTemplate.STRICT,
+    val defaultPermissionTemplate: PermissionTemplate = PermissionTemplate.ON_DEMAND,
 ) {
     val visibleDockTabs: List<DockTabId>
         get() = LayoutSanitizer.sanitizeDockOrder(dockOrder).filter {
@@ -239,15 +257,9 @@ data class LayoutConfig(
 }
 
 data class WorkspaceConfig(
-    val remoteWebUrl: String = DEFAULT_REMOTE_WEB_URL,
-    val acpPreviewEndpoint: String = "",
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val customThinkingTiersJson: String = "",
-) {
-    companion object {
-        const val DEFAULT_REMOTE_WEB_URL = "https://antigravity.google.com/remote"
-    }
-}
+)
 
 data class AppPreferencesState(
     val theme: ThemeConfig = ThemeConfig(),

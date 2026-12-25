@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">Moonswell</string>
     <string name="accessibility_service_label">Moonswell Phone Use</string>
-    <string name="accessibility_service_summary">許可したときに画面を読み取り、ほかのアプリを操作します。</string>
-    <string name="accessibility_service_description">許可すると、Phone Use はほかのアプリで画面の読み取り、スクリーンショットの撮影、タップ、スワイプ、文字入力を行えます。実行中はいつでも「停止」をタップできます。支払いやパスワードなどの保護された画面は、ご自身で操作してください。</string>
+    <string name="accessibility_service_summary">ほかのアプリでの操作を補助します。Android 11～13 は手動操作のみです。</string>
+    <string name="accessibility_service_description">Android 14 以降では、許可に基づき、ほかのアプリで画面の読み取り、スクリーンショットの撮影、タップ、スワイプ、入力ができます。Android 11～13 の操作や支払い、パスワード入力などの保護された画面はご自身で操作してください。いつでも「停止」をタップできます。</string>
 
     <!-- ナビゲーション -->
     <string name="tab_workspace">チャット</string>
@@ -34,36 +34,22 @@
     <string name="lang_system">システムに従う</string>
     <string name="lang_section_title">言語 / Language</string>
     <string name="lang_section_subtitle">Moonswell の表示言語を選びます。</string>
-    <string name="lang_switched_toast">言語を変更しました：%1$s</string>
 
     <!-- 設定ハブ -->
     <string name="settings_title">設定</string>
-    <string name="settings_brand_subtitle">バージョン %1$s</string>
-    <string name="settings_theme_title">テーマとモーション</string>
-    <string name="settings_theme_subtitle">配色、ダークモード、アニメーション</string>
-    <string name="settings_visual_title">ビジュアル・アイコン・カーソル</string>
-    <string name="settings_visual_subtitle">フォント、背景、アプリアイコン、カーソル</string>
-    <string name="settings_layout_title">レイアウトとナビゲーション</string>
-    <string name="settings_layout_subtitle">ナビゲーション、チャットホーム、ツールの既定の権限</string>
-    <string name="settings_acp_title">ACP・リモート連携</string>
-    <string name="settings_acp_subtitle">リモートページを開く、または ACP ゲートウェイを設定</string>
 
     <!-- チャットワークスペース -->
     <string name="chat_new_session">新規チャット</string>
     <string name="chat_input_placeholder">メッセージを入力するか、@ でツールを選択…</string>
     <string name="chat_input_with_attachment">質問を添えるか、添付ファイルを送信…</string>
     <string name="chat_parsing_attachments">添付ファイルを準備中…</string>
-    <string name="chat_chip_attach">添付</string>
     <string name="chat_chip_mention">ツール</string>
     <string name="chat_chip_thinking">思考</string>
     <string name="chat_attach_sheet_title">添付ファイルを追加</string>
-    <string name="chat_attach_sheet_desc">写真、PDF、テキスト、CSV、コードを添付できます。</string>
     <string name="chat_attach_photos_title">ギャラリー画像</string>
     <string name="chat_attach_photos_sub">最大 4 枚まで選択</string>
     <string name="chat_attach_files_title">文書 / コード</string>
     <string name="chat_attach_files_sub">PDF、テキスト、CSV、コード</string>
-    <string name="chat_thinking_sheet_title">思考レベルを調整</string>
-    <string name="chat_thinking_sheet_desc">スライダーでこのモデルの思考レベルを選べます。独自のレベルも追加できます。</string>
     <string name="chat_welcome_openai">今日は何を話しますか？</string>
     <string name="chat_welcome_anthropic">今日は何に取り組みますか？</string>
     <string name="chat_welcome_default">Moonswell</string>
@@ -79,8 +65,6 @@
     <string name="thinking_thumb_orb">ソリッド球体</string>
     <string name="thinking_thumb_lunar_desc">思考レベルを変えると月の形が変わります。</string>
     <string name="thinking_thumb_orb_desc">柔らかく光る丸いノブ</string>
-    <string name="thinking_thumb_section_title">思考スライダーのスタイル</string>
-    <string name="thinking_thumb_section_desc">思考スライダーのつまみの見た目を選びます。</string>
     <string name="thinking_customize_tiers">段階を編集</string>
     <string name="thinking_add_tier_title">カスタム段階を追加</string>
     <string name="thinking_tier_label_hint">表示名（例：超高）</string>
@@ -97,10 +81,7 @@
 
     <!-- プロバイダーとテーマ -->
     <string name="provider_custom">カスタム</string>
-    <string name="theme_title">テーマとモーション</string>
-    <string name="theme_provider_style">プロバイダーのテーマ</string>
     <string name="theme_auto_match">現在のモデルのプロバイダーに合わせる</string>
-    <string name="theme_more_presets">その他のプリセット</string>
     <string name="theme_dark_mode">外観モード</string>
     <string name="theme_dark_system">システム</string>
     <string name="theme_dark_light">ライト</string>
@@ -131,7 +112,6 @@
     <string name="motion_reduced">動きを減らす</string>
 
     <!-- ビジュアルとカーソル -->
-    <string name="visual_title">ビジュアルとアイコン</string>
     <string name="font_system">システム既定</string>
     <string name="font_sans">ゴシック</string>
     <string name="font_serif">明朝</string>
@@ -141,8 +121,6 @@
     <string name="wallpaper_mist">アンビエント</string>
     <string name="wallpaper_frosted">すりガラス</string>
     <string name="wallpaper_chat">チャットのみ</string>
-    <string name="cursor_section_title">Phone Use のカーソル</string>
-    <string name="cursor_section_desc">Phone Use の画面操作中に表示するカーソルを選びます。</string>
     <string name="cursor_droplet">弦月ドロップ</string>
     <string name="cursor_droplet_desc">既定の三日月型カーソル</string>
     <string name="cursor_orb">ルミナスオーブ</string>
@@ -155,12 +133,12 @@
     <string name="cursor_import_png">ギャラリー PNG</string>
 
     <!-- 権限 -->
-    <string name="perm_strict">厳格確認</string>
-    <string name="perm_strict_summary">ツールを実行するたびに確認します。</string>
-    <string name="perm_balanced">バランス</string>
-    <string name="perm_balanced_summary">内蔵の読み取り専用ツールはそのまま実行します。ほかのツールは事前に確認します。</string>
-    <string name="perm_turbo">自動実行</string>
-    <string name="perm_turbo_summary">通常の Phone Use 操作は自動で実行されます。画面情報は選択したモデルサービスに送信される場合があります。機密性の高い画面では手動で操作します。</string>
+    <string name="perm_strict">厳格な確認</string>
+    <string name="perm_strict_summary">この会話で許可していないリスクのある操作を毎回確認します。</string>
+    <string name="perm_balanced">必要時に確認</string>
+    <string name="perm_balanced_summary">機密情報を扱う場合やリスクが不明な場合に確認します。</string>
+    <string name="perm_turbo">フルアクセス</string>
+    <string name="perm_turbo_summary">有効なツールは個別の確認なしに動作します。端末と CLI の制限は有効です。</string>
 
     <!-- プラグインと記憶カードグラフ -->
     <string name="plugins_title">プラグインと記憶</string>
@@ -179,8 +157,6 @@
     <string name="memory_cat_fact">重要事項</string>
     <string name="memory_cat_workflow">ワークフロー</string>
     <string name="memory_cat_custom">カスタム</string>
-    <string name="memory_links_count">関連 %1$d</string>
-    <string name="memory_backlinks_count">被参照 %1$d</string>
     <string name="memory_editor_new">新規メモリーカード</string>
     <string name="memory_editor_edit">メモリーカードを編集</string>
     <string name="memory_field_title">タイトル</string>
@@ -199,11 +175,11 @@
     <string name="keys_title">API キー保管庫</string>
     <string name="keys_new">新規キー</string>
     <string name="keys_edit">キーを編集</string>
-    <string name="stats_title">利用統計</string>
-    <string name="stats_range_hour">時間</string>
-    <string name="stats_range_day">日</string>
-    <string name="stats_range_week">週</string>
-    <string name="stats_range_month">月</string>
+    <string name="stats_title">使用状況</string>
+    <string name="stats_range_hour">過去 24 時間</string>
+    <string name="stats_range_day">過去 14 日間</string>
+    <string name="stats_range_week">過去 12 週間</string>
+    <string name="stats_range_month">過去 12 か月</string>
     <string name="stats_metric_tokens">Tokens</string>
     <string name="stats_metric_cost">推定料金</string>
     <string name="stats_metric_cache">キャッシュ</string>
@@ -211,8 +187,6 @@
     <string name="widget_today">今日</string>
     <string name="widget_trend">7日推移</string>
     <string name="widget_none">非表示</string>
-    <string name="layout_title">レイアウトとナビゲーション</string>
-    <string name="acp_title">ACP・リモート連携</string>
 
     <!-- Comprehensive UI Localization -->
     <string name="thinking_desc_off">応答速度を優先して直接回答します。</string>
@@ -268,7 +242,6 @@
     <string name="callout_warning">警告</string>
     <string name="callout_caution">危険</string>
     <string name="lang_system_desc">スマートフォンの表示言語に合わせます。</string>
-    <string name="chat_setup_key">APIキー設定</string>
     <string name="chat_unbound_key">キー未設定</string>
     <string name="chat_readonly_sub">閲覧専用サブセッション</string>
     <string name="chat_readonly_sub_banner">メインチャットから割り当てられたタスクです。ここで進み具合を確認できます。</string>
@@ -285,17 +258,13 @@
     <string name="chat_cost">コスト</string>
     <string name="chat_hud_sys">システム %1$s</string>
     <string name="chat_hud_chat">会話 %1$s</string>
-    <string name="chat_hud_tools">ツール %1$s</string>
-    <string name="chat_hud_budget">予算 $%1$s / $%2$s</string>
+    <string name="chat_hud_budget">予算 %1$s / $%2$s</string>
     <string name="chat_hud_window">上限 %1$s</string>
-    <string name="chat_compact_not_needed">このチャットはそのまま使えます。</string>
     <string name="chat_compacted_toast">以前のメッセージを圧縮しました</string>
     <string name="chat_max_attachments_toast">1メッセージあたり最大6件まで添付可能</string>
-    <string name="chat_read_failed">読み込みに失敗しました</string>
     <string name="chat_need_key_toast">「キー」で API キーを追加するとチャットを始められます。</string>
     <string name="chat_need_a11y_toast">権限パネルで Moonswell Phone Use を有効にしてください。</string>
     <string name="chat_attachment_session_title">添付ファイルのチャット</string>
-    <string name="chat_open_remote_failed">Remote を開けません</string>
     <string name="chat_user_stopped_reason">タスクを停止しました。</string>
     <plurals name="chat_pages_count">
         <item quantity="other">%1$s · %2$dページ</item>
@@ -306,12 +275,11 @@
     <string name="chat_cache_hit_badge"> · キャッシュ %1$d%%</string>
     <string name="chat_model_meta_pricing">コンテキスト %1$s · 入力 $%2$s / 出力 $%3$s</string>
     <string name="chat_selected_cd">選択済</string>
-    <string name="chat_new_session_switch_key">新規チャットでキーを切替</string>
-    <string name="chat_mention_header">@ で今回使うツールを選びます。</string>
+    <string name="chat_mention_header">ツールを選択</string>
     <string name="chat_enable_now">有効化</string>
-    <string name="chat_quick_prompt_1">@生成式UI 直近7日間の平均気温推移をグラフ化</string>
-    <string name="chat_quick_prompt_2">@生成式UI 等加速度運動する台車をシミュレート</string>
-    <string name="chat_quick_prompt_3">@联网搜索 今日のテック最新ニュース</string>
+    <string name="chat_quick_prompt_1">@図表 直近7日間の平均気温の推移をグラフにして</string>
+    <string name="chat_quick_prompt_2">@図表 等加速度運動する台車をシミュレート</string>
+    <string name="chat_quick_prompt_3">@検索 今日のテックニュース</string>
     <string name="chat_quick_prompt_4">@PhoneUse システム設定を開く</string>
     <string name="mention_ui_title">グラフとインタラクティブなデモ</string>
     <string name="mention_ui_sub">チャット内でグラフ、物理シミュレーション、操作できるキャンバスを作ります。</string>
@@ -330,17 +298,11 @@
     <string name="mention_device_title">スマートフォンの機能</string>
     <string name="mention_device_sub">アプリや設定を開いたり、端末の状態を確認したり、ライトを操作したりできます。</string>
     <string name="session_mgr_title">セッション管理 (%1$d)</string>
-    <string name="session_collapse">閉じる</string>
-    <string name="session_add_key_first">先に API キーを追加</string>
-    <string name="session_group_hint">グループ（任意・例：仕事/開発）</string>
-    <string name="session_create">作成</string>
-    <string name="session_search_hint">タイトル・グループ・タグで検索…</string>
     <string name="session_filter_all">すべて</string>
     <string name="session_filter_pinned">ピン留め</string>
     <string name="session_filter_sub">サブ会話</string>
     <string name="session_empty_filtered">条件に一致するチャットはありません。</string>
     <string name="session_readonly_badge">閲覧</string>
-    <string name="session_default_card">標準</string>
     <string name="session_edit_meta_title">グループとタグを編集</string>
     <string name="session_field_title">タイトル</string>
     <string name="session_field_group">グループ名</string>
@@ -351,14 +313,9 @@
     <string name="session_group_life">日常</string>
     <string name="session_field_tags">タグ（カンマ区切り）</string>
     <string name="session_tags_examples">Android, ニュース, 重要</string>
-    <string name="session_meta_cd">グループとタグ</string>
     <string name="perm_sheet_title">チャットの権限と指示</string>
     <string name="perm_current_session">現在のチャット権限</string>
     <string name="perm_default_new_chat">新規チャットの既定権限</string>
-    <string name="perm_default_updated_toast">既定権限：%1$s</string>
-    <string name="perm_granular_header">ツールの権限 · MCP ツール %1$d 件</string>
-    <string name="perm_tool_search_hint">ウェブ、写真、Phone Use などのツールを検索</string>
-    <string name="perm_tool_empty">一致するツールが見つかりません</string>
     <string name="perm_mounted_agents">このチャットの指示</string>
     <string name="perm_primary_suffix">%1$s (メイン)</string>
     <string name="perm_system_section">端末システム権限</string>
@@ -386,17 +343,15 @@
     <string name="perm_battery_off">Android のバッテリー設定でバックグラウンド動作を許可します。</string>
     <string name="stream_awaiting_approval">このチャットでの承認を待っています。</string>
     <string name="approval_background_review">承認内容を確認</string>
-    <string name="approval_background_unavailable">バックグラウンドで承認を表示できなかったため、Moonswell はタスクを中断しました。このチャットから再試行できます。</string>
+    <string name="approval_background_unavailable">バックグラウンドで承認を表示できないため一時停止しました。再開前に画面を確認してください。</string>
     <string name="stream_thinking">思考中…</string>
     <string name="stream_generating">応答生成中…</string>
-    <string name="tool_request_exec">%1$s の使用を許可しますか？</string>
-    <string name="tool_approve_once">今回のみ</string>
-    <string name="tool_approve_session">このチャットで許可</string>
+    <string name="tool_approve_once">今回のみ許可</string>
+    <string name="tool_approve_session">この会話で許可</string>
     <string name="tool_deny">拒否</string>
-    <string name="thinking_process_chars">思考プロセス（%1$d 文字）</string>
-    <string name="tool_status_running">実行中</string>
-    <string name="tool_status_pending">確認待ち</string>
-    <string name="tool_status_denied">拒否済</string>
+    <plurals name="thinking_process_chars">
+        <item quantity="other">思考プロセス（%1$d 文字）</item>
+    </plurals>
     <string name="plugins_import_md">Markdown をインポート</string>
     <string name="plugins_fetch_url">リンクからインポート</string>
     <string name="plugins_new">新規</string>
@@ -407,7 +362,9 @@
     <string name="plugins_sync_remote_done">%1$d/%2$d 件のリモート MCP を同期しました</string>
     <string name="plugins_conn_failed">接続に失敗しました</string>
     <string name="plugins_sync_failed">同期に失敗しました</string>
-    <string name="plugins_tools_discovered">%1$d 個のツールを検出しました</string>
+    <plurals name="plugins_tools_discovered">
+        <item quantity="other">%1$d 個のツールを検出しました</item>
+    </plurals>
     <string name="plugins_github_archives_title">GitHub アーカイブ (%1$d)</string>
     <string name="plugins_bridge_copied">ブリッジコマンドをコピーしました</string>
     <string name="plugins_launch_failed">起動に失敗しました</string>
@@ -483,7 +440,6 @@
     <string name="visual_font_scale">文字サイズ</string>
     <string name="visual_wallpaper_title">背景画像</string>
     <string name="visual_wallpaper_preview_cd">壁紙プレビュー</string>
-    <string name="visual_wallpaper_synced_toast">壁紙からテーマカラーを抽出しました</string>
     <string name="visual_extract_color">色を抽出</string>
     <string name="visual_blur">ぼかし</string>
     <string name="visual_scrim">オーバーレイ濃度</string>
@@ -491,33 +447,21 @@
     <string name="visual_wallpaper_pick">壁紙を選択</string>
     <string name="visual_clear">クリア</string>
     <string name="visual_app_icon_title">アプリアイコン</string>
-    <string name="visual_icon_switched_toast">アイコンを変更しました：%1$s</string>
     <string name="visual_switch_failed">切り替えに失敗しました</string>
     <string name="visual_pin_custom_icon">好きな画像でホーム画面にショートカットを追加</string>
     <string name="visual_launcher_no_pin">現在のランチャーではカスタムショートカットを追加できません</string>
-    <string name="visual_shortcut_requested">ショートカットの追加を Android にリクエストしました</string>
-    <string name="visual_create_failed">作成に失敗しました</string>
-    <string name="visual_wallpaper_updated">壁紙を更新しました</string>
-    <string name="visual_set_failed">設定に失敗しました</string>
-    <string name="visual_cursor_applied_toast">%1$s カーソルを適用：%2$s</string>
-    <string name="visual_cursor_import_failed">カーソルアイコンの読み込みに失敗しました</string>
     <string name="theme_oklch_title">OKLCH カラー調整</string>
-    <string name="theme_oklch_enable">有効化</string>
     <string name="theme_hue">色相</string>
     <string name="theme_chroma">彩度</string>
-    <string name="layout_live_preview">ライブプレビュー</string>
     <string name="layout_drag_reorder">ドラッグして並べ替え</string>
     <string name="layout_icons_only">アイコンのみ</string>
     <string name="layout_drag_cd">並び替えハンドル</string>
-    <string name="layout_workspace_modules">チャットホーム</string>
     <string name="layout_telemetry_hud">上部の使用量サマリー</string>
     <string name="layout_quick_prompts">新しいチャットのプロンプト例</string>
     <string name="layout_new_session_widget">新しいチャットの使用量ウィジェット</string>
-    <string name="layout_default_perm_template">新しいチャットの既定のツール権限</string>
-    <string name="stats_default_widget_title">新しいチャットの使用量ウィジェット</string>
+    <string name="layout_default_perm_template">新しいチャットの既定の承認モード</string>
     <string name="stats_model_ranking">モデル別の使用量</string>
     <string name="stats_heatmap_title">アクティビティヒートマップ</string>
-    <string name="stats_heatmap_weeks">直近 %1$d 週</string>
     <string name="stats_weekday_mon">月</string>
     <string name="stats_weekday_wed">水</string>
     <string name="stats_weekday_fri">金</string>
@@ -525,23 +469,23 @@
     <string name="stats_less">少</string>
     <string name="stats_more">多</string>
     <string name="stats_today_title">今日の利用量</string>
-    <string name="stats_today_turns">%1$d リクエスト</string>
+    <string name="stats_today_turns">ターン数 %1$d</string>
     <string name="stats_trend_7d">直近7日間の推移</string>
-    <string name="stats_tap_bar_hint">棒をタップすると詳細が表示されます。</string>
-    <string name="stats_tap_node_hint">点をタップすると詳細が表示されます。</string>
-    <string name="stats_no_records">記録がありません</string>
     <string name="stats_peak">最大 %1$s</string>
     <string name="stats_no_distribution">内訳データがありません</string>
-    <string name="stats_total_cost">推定料金の合計</string>
     <string name="stats_total_tokens">合計 Tokens</string>
     <string name="keys_pricing_banner">モデル料金 · %1$d モデル</string>
     <string name="keys_pricing_builtin">内蔵の参考料金</string>
     <string name="keys_pricing_synced_at">models.dev · 更新 %1$s</string>
     <string name="keys_view">表示</string>
-    <string name="keys_pricing_synced_toast">%1$d モデルの料金を同期しました</string>
+    <plurals name="keys_pricing_synced_toast">
+        <item quantity="other">%1$d モデルの料金を同期しました</item>
+    </plurals>
     <string name="keys_sync_pricing_cd">料金を同期</string>
     <string name="keys_empty_title">API キーを追加してモデルに接続</string>
-    <string name="keys_models_synced_toast">%1$d モデルを同期しました</string>
+    <plurals name="keys_models_synced_toast">
+        <item quantity="other">%1$d モデルを同期しました</item>
+    </plurals>
     <string name="keys_spend_reset_toast">このキーカードの料金集計をリセットしました</string>
     <string name="keys_saved_encrypted_toast">API キーを保存しました</string>
     <string name="keys_pricing_sheet_title">モデル料金（100 万トークンあたり、米ドル）</string>
@@ -557,9 +501,6 @@
     <string name="keys_field_default_model">デフォルトモデル</string>
     <string name="keys_field_budget_hint">予算上限（USD・任意）</string>
     <string name="keys_field_block_exceed">予算の上限に達したらリクエストを停止</string>
-    <string name="acp_open_remote">リモートページを開く</string>
-    <string name="acp_saved_toast">保存しました</string>
-    <string name="acp_save_config">設定を保存</string>
     <string name="md_media_video_id">動画 #%1$d</string>
     <string name="md_media_photo_id">写真 #%1$d</string>
     <string name="md_media_open_failed">システムギャラリーでメディアを開けません</string>
@@ -604,7 +545,7 @@
     <string name="tool_desc_phone_type_text">選択中の入力欄に文字を入力します。</string>
     <string name="tool_desc_phone_global_action">戻る、ホームに移動する、最近のアプリ、通知、クイック設定を開く操作を行います。</string>
     <string name="tool_desc_phone_wait">画面の読み込みを待ってから、もう一度読み取ります。</string>
-    <string name="tool_desc_phone_request_user_handoff">Phone Use を一時停止して、ログイン、本人確認、支払いなどをご自身で行えます。終わったら「続ける」をタップします。</string>
+    <string name="tool_desc_phone_request_user_handoff">Phone Use を一時停止します。手動操作を終えたらカプセルで操作を戻してください。</string>
     <string name="tool_desc_device_flashlight">端末のフラッシュライトをオン／オフ</string>
     <string name="tool_desc_device_connectivity_panel">接続、音量、Bluetooth などの Android 設定を開きます。</string>
     <string name="tool_desc_device_status">バッテリー、ネットワーク、音量、関連する権限を確認します。</string>
@@ -637,17 +578,12 @@
     <string name="mention_doc_extra_sub">今回のリクエストにこの指示を使います。</string>
     <string name="mention_skill_fallback_sub">今回のリクエストにこのスキルを使います。</string>
     <string name="overlay_phone_use_running">Phone Use 実行中</string>
-    <string name="overlay_stop_btn">停止</string>
     <string name="overlay_resuming">実行を再開中…</string>
     <string name="overlay_tapping_label">「%1$s」をタップ</string>
     <string name="overlay_tapping_coords">タップ (%1$d, %2$d)</string>
     <string name="overlay_swiping">画面をスワイプ中…</string>
-    <string name="overlay_tap_badge">タップ · %1$s</string>
     <string name="overlay_handoff_title">手動で操作 · %1$s</string>
-    <string name="overlay_handoff_paused">一時停止 · 移動可</string>
-    <string name="overlay_handoff_default_instr">この手順を終えたら、「続ける」をタップしてください。</string>
-    <string name="overlay_handoff_resume">続ける</string>
-    <string name="overlay_handoff_abort">停止して戻る</string>
+    <string name="overlay_handoff_default_instr">この手順を終えたら操作を戻してください。</string>
     <string name="notif_ch_general_name">Moonswell 通知</string>
     <string name="notif_ch_general_desc">返信の完了とテスト通知</string>
     <string name="notif_ch_approval_name">Moonswell 権限承認</string>
@@ -657,9 +593,6 @@
     <string name="notif_perm_missing_err">先に権限メニューで通知権限を有効にしてください</string>
     <string name="notif_bg_running_title">Moonswell 実行中</string>
     <string name="notif_bg_processing_default">会話を処理中…</string>
-    <string name="notif_approval_title">%1$s の使用を許可しますか？</string>
-    <string name="notif_approval_body_args">実行要求：%1$s\n引数：%2$s</string>
-    <string name="notif_approval_body_noargs">現在のタスクで %1$s を使います。</string>
     <string name="vault_crypto_failed">キーを保存できませんでした。端末のロックを解除して、もう一度お試しください。</string>
     <string name="vault_save_failed">変更を保存できません。空き容量を確認して再試行してください。</string>
     <string name="vault_recovery_failed">ローカルデータとバックアップを開けませんでした。元のファイルは端末に残っています。</string>
@@ -670,10 +603,8 @@
     <string name="release_recipient_title">このサービスに送信しますか？</string>
     <string name="release_recipient_body">%1$s にこのチャットの内容と選んだ添付ファイルが送信されます。料金とデータはそのサービスが管理します。「設定 → プライバシーとデータ」で許可を取り消せます。</string>
     <string name="release_phone_title">Phone Use を許可しますか？</string>
-    <string name="release_phone_body">Moonswell は、ほかのアプリの画面を読み取り、スクリーンショットの撮影、タップ、文字入力ができます。画面情報は %1$s に送信される場合があります。チャットで「自動実行」を選ぶと、通常の Phone Use 操作を自動で実行します。「停止」をタップすると手動で操作できます。</string>
-    <string name="release_tool_destination">ツールの結果は %1$s に送信されます。「設定 → プライバシーとデータ」で許可を取り消せます。</string>
+    <string name="release_phone_body">Moonswell はほかのアプリで画面の読み取り、スクリーンショットの撮影、タップ、スワイプ、入力ができます。画面の情報は %1$s に送信される場合があります。「フルアクセス」では、有効なツールを個別に確認せず実行します。「停止」で操作を引き継げます。</string>
     <string name="release_no_endpoint">送信前に選んだモデルサービス</string>
-    <string name="settings_privacy_summary">データの送信先と権限を確認</string>
     <string name="release_privacy_title">プライバシーとデータ</string>
     <string name="release_privacy_body">チャット、取り込んだファイル、メモリは端末に保存されます。キーは Android Keystore が保護します。メッセージを送信すると、選んだサービスに内容が届きます。\n\nチャットを削除しても、添付ファイルや以前のバックアップデータが残ることがあります。「Android のアプリ設定」でMoonswell のデータを端末から消去したり、権限を変更したりできます。</string>
     <string name="release_revoke">停止して許可を取り消す</string>
@@ -692,26 +623,22 @@
     <string name="release_reason_login">ログイン</string>
     <string name="release_reason_confirm">確認</string>
     <string name="release_reason_protected">保護された画面</string>
-    <string name="release_manual">この手順を終えたら、「続ける」をタップしてください。</string>
     <string name="release_sync_recipient">モデル一覧を同期するため、このカードの API キーを %1$s に送信します。続けますか？</string>
     <string name="release_return_target">Phone Use を停止しました。許可したアプリを開いて、もう一度お試しください。</string>
 
     <!-- Settings labels and live task messages -->
-    <string name="acp_remote_url">リモートページの URL</string>
-    <string name="acp_gateway_url">ACP ゲートウェイの URL</string>
-    <string name="acp_preview_badge">プレビュー</string>
     <string name="keys_base_url">ベース URL</string>
     <string name="mcp_endpoint_url">MCP エンドポイントの URL</string>
     <string name="theme_amoled_black">真っ黒な背景（AMOLED）</string>
     <string name="theme_aurora">オーロラの背景</string>
     <string name="theme_haptics">触覚フィードバック</string>
-    <string name="phone_status_read">画面を読み取り中…</string>
-    <string name="phone_status_capture">スクリーンショットを撮影中…</string>
-    <string name="phone_status_tap">画面をタップ中…</string>
-    <string name="phone_status_find">「%1$s」を検索中…</string>
-    <string name="phone_status_type">文字を入力中…</string>
-    <string name="phone_status_system_action">Android の操作を実行中…</string>
-    <string name="phone_status_wait">画面の読み込みを待機中…</string>
+    <string name="phone_status_read">読み取り中</string>
+    <string name="phone_status_capture">画面を保存中</string>
+    <string name="phone_status_tap">タップ中</string>
+    <string name="phone_status_find">「%1$s」を検索</string>
+    <string name="phone_status_type">入力中</string>
+    <string name="phone_status_system_action">システム操作</string>
+    <string name="phone_status_wait">読み込み中</string>
     <string name="phone_status_screen_off">画面がオフになり、Phone Use を停止しました。</string>
     <string name="phone_status_interrupted">Android が Phone Use を中断しました。</string>
     <string name="phone_handoff_stopped">Phone Use を停止し、Moonswell に戻りました。</string>
@@ -725,7 +652,7 @@
     <string name="visual_cursor_format_error">.ico、.cur、.png のいずれかのカーソルファイルを選んでください。</string>
     <string name="visual_cursor_decode_error">このカーソルを読み取れませんでした。PNG または 24/32 ビットのビットマップを含むファイルを選んでください。</string>
     <string name="settings_overview_summary">キーカード %1$d 枚 · 有効なスキル %2$d 件 · %3$s</string>
-    <string name="settings_usage_summary">リクエスト · %1$d 件</string>
+    <string name="settings_usage_summary">使用記録 · %1$d 件</string>
     <string name="settings_keys_summary">キーカード · %1$d 枚</string>
     <string name="settings_plugins_summary">スキル %1$d 件 · MCP サーバー %2$d 件</string>
 </resources>

@@ -10,13 +10,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import com.moonswell.app.data.MotionStyle
-import com.moonswell.app.ui.theme.LocalMoonswellMotion
 import com.moonswell.app.ui.theme.LocalProviderIdentity
 import com.moonswell.app.ui.theme.ProviderThemes
 import com.moonswell.app.ui.theme.ProviderVisualIdentity
@@ -42,16 +39,14 @@ fun AuroraBackdrop(
     val identity = LocalProviderIdentity.current
     if (identity == ProviderVisualIdentity.OPENAI) return
 
-    val motion = LocalMoonswellMotion.current
     val primary = MaterialTheme.colorScheme.primary
     val tertiary = MaterialTheme.colorScheme.tertiary
     val secondary = MaterialTheme.colorScheme.secondary
 
-    val phase: Float = if (motion.style == MotionStyle.REDUCED) {
-        0.35f
-    } else {
+    // Observe the animated value inside Canvas. A backdrop tick only invalidates drawing.
+    val drift = if (allowAmbientMotion()) {
         val transition = rememberInfiniteTransition(label = "auroraDrift")
-        val animated by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -60,13 +55,13 @@ fun AuroraBackdrop(
             ),
             label = "auroraPhase",
         )
-        animated
-    }
+    } else null
 
     when (identity) {
         ProviderVisualIdentity.ANTHROPIC -> {
             val warmAlpha = if (isDark) 0.07f else 0.055f
             Canvas(modifier = modifier.fillMaxSize()) {
+                val phase = drift?.value ?: 0.35f
                 val w = size.width
                 val h = size.height
                 val center = Offset(w * (0.5f + 0.05f * cos(phase)), h * 0.04f)
@@ -88,6 +83,7 @@ fun AuroraBackdrop(
             val a1 = if (isDark) 0.13f else 0.085f
             val a2 = if (isDark) 0.09f else 0.06f
             Canvas(modifier = modifier.fillMaxSize()) {
+                val phase = drift?.value ?: 0.35f
                 val w = size.width
                 val h = size.height
                 val orb1 = Offset(w * (0.28f + 0.08f * cos(phase)), h * (0.08f + 0.03f * sin(phase)))
@@ -116,6 +112,7 @@ fun AuroraBackdrop(
         else -> {
             val alphaScale = if (isDark) 0.18f else 0.12f
             Canvas(modifier = modifier.fillMaxSize()) {
+                val phase = drift?.value ?: 0.35f
                 val w = size.width
                 val h = size.height
                 val orb1 = Offset(w * (0.22f + 0.10f * cos(phase)), h * (0.12f + 0.05f * sin(phase)))

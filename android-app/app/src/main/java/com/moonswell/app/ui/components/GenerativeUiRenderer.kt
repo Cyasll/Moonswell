@@ -16,11 +16,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +58,13 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import com.moonswell.app.data.MotionStyle
+import com.moonswell.app.ui.theme.LocalMoonswellMotion
+import com.moonswell.app.ui.theme.MotionTiming
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,7 +104,7 @@ fun GenerativeUiCard(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.large,
         color = scheme.surfaceContainerLow,
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.42f)),
     ) {
@@ -180,7 +187,7 @@ fun GenerativeUiStreamingSkeleton(
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = scheme.surfaceContainerLow,
         border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.35f)),
     ) {
@@ -228,7 +235,7 @@ private fun NativeLineChartContent(
     LaunchedEffect(chart) { revealTarget = 1f }
     val reveal by animateFloatAsState(
         targetValue = revealTarget,
-        animationSpec = tween(720, easing = FastOutSlowInEasing),
+        animationSpec = tween(if (allowAmbientMotion()) MotionTiming.EXPAND else 0, easing = FastOutSlowInEasing),
         label = "line_reveal",
     )
 
@@ -245,7 +252,7 @@ private fun NativeLineChartContent(
     // Interactive readout pill for tapped point
     val activeLabel = chart.xLabels.getOrElse(selectedIdx) { "#${selectedIdx + 1}" }
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.small,
         color = scheme.surfaceContainerHigh,
     ) {
         FlowRow(
@@ -441,7 +448,7 @@ private fun NativeBarChartContent(
     LaunchedEffect(chart) { revealTarget = 1f }
     val reveal by animateFloatAsState(
         targetValue = revealTarget,
-        animationSpec = tween(680, easing = FastOutSlowInEasing),
+        animationSpec = tween(if (allowAmbientMotion()) MotionTiming.EXPAND else 0, easing = FastOutSlowInEasing),
         label = "bar_reveal",
     )
 
@@ -449,7 +456,7 @@ private fun NativeBarChartContent(
     var selectedIdx by remember(chart) { mutableIntStateOf(0) }
     val maxVal = chart.series.flatMap { it.values }.maxOrNull()?.coerceAtLeast(0.01f) ?: 10f
 
-    Surface(shape = RoundedCornerShape(10.dp), color = scheme.surfaceContainerHigh) {
+    Surface(shape = MaterialTheme.shapes.small, color = scheme.surfaceContainerHigh) {
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -552,18 +559,14 @@ private fun NativeDonutChartContent(
     LaunchedEffect(chart) { revealTarget = 1f }
     val reveal by animateFloatAsState(
         targetValue = revealTarget,
-        animationSpec = tween(760, easing = FastOutSlowInEasing),
+        animationSpec = tween(if (allowAmbientMotion()) MotionTiming.EXPAND else 0, easing = FastOutSlowInEasing),
         label = "donut_reveal",
     )
     var selectedIdx by remember(chart) { mutableIntStateOf(0) }
     val total = chart.slices.sumOf { it.value.toDouble() }.toFloat().coerceAtLeast(0.001f)
     val active = chart.slices.getOrNull(selectedIdx)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    @Composable fun Chart() {
         Box(
             modifier = Modifier.size(136.dp),
             contentAlignment = Alignment.Center,
@@ -605,9 +608,10 @@ private fun NativeDonutChartContent(
                 )
             }
         }
-
+    }
+    @Composable fun Legend(modifier: Modifier) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             chart.slices.forEachIndexed { idx, slice ->
@@ -617,8 +621,10 @@ private fun NativeDonutChartContent(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .bouncyClickable(pressedScale = 0.97f) { selectedIdx = idx },
-                    shape = RoundedCornerShape(10.dp),
+                        .semantics { selected = sel }
+                        .bouncyClickable(focusShape = MaterialTheme.shapes.small, pressedScale = 0.97f) { selectedIdx = idx }
+                        .heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = if (sel) scheme.surfaceContainerHigh else Color.Transparent,
                 ) {
                     Row(
@@ -632,7 +638,7 @@ private fun NativeDonutChartContent(
                             style = MaterialTheme.typography.labelMedium,
                             color = scheme.onSurface,
                             modifier = Modifier.weight(1f),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -643,6 +649,20 @@ private fun NativeDonutChartContent(
                         )
                     }
                 }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 314.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Chart()
+                Legend(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Chart()
+                Legend(Modifier.weight(1f))
             }
         }
     }
@@ -661,7 +681,7 @@ private fun NativeMetricGridContent(grid: GenerativeUiWidget.MetricGrid) {
                 rowItems.forEach { m ->
                     Surface(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = scheme.surfaceContainerHigh,
                     ) {
                         Column(
@@ -759,7 +779,7 @@ private fun NativeProgressListContent(
     val scheme = MaterialTheme.colorScheme
     var revealTarget by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(list) { revealTarget = 1f }
-    val reveal by animateFloatAsState(revealTarget, tween(650, easing = FastOutSlowInEasing), label = "prog")
+    val reveal by animateFloatAsState(revealTarget, tween(if (allowAmbientMotion()) MotionTiming.EXPAND else 0, easing = FastOutSlowInEasing), label = "prog")
 
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         list.items.forEachIndexed { idx, item ->
@@ -801,7 +821,11 @@ private fun NativeProgressListContent(
 @Composable
 private fun NativePhysicsSimContent(sim: GenerativeUiWidget.PhysicsSim) {
     val scheme = MaterialTheme.colorScheme
-    var playing by remember(sim) { mutableStateOf(true) }
+    val reduced = LocalMoonswellMotion.current.style == MotionStyle.REDUCED
+    val autoPlay = allowAmbientMotion()
+    var requested by remember(sim, reduced) { mutableStateOf<Boolean?>(null) }
+    val playing = requested ?: autoPlay
+    var onScreen by remember { mutableStateOf(false) }
     var simTime by remember(sim) { mutableFloatStateOf(0f) }
 
     // Interactive parameters with sensible defaults per physics model
@@ -827,7 +851,9 @@ private fun NativePhysicsSimContent(sim: GenerativeUiWidget.PhysicsSim) {
     }
 
     // 60fps simulation ticker
-    LaunchedEffect(playing, sim.simType) {
+    val visible = visibleForMotion() && onScreen
+    LaunchedEffect(playing, sim, visible) {
+        if (!visible) return@LaunchedEffect
         var lastNs = 0L
         while (playing) {
             withFrameNanos { now ->
@@ -896,7 +922,7 @@ private fun NativePhysicsSimContent(sim: GenerativeUiWidget.PhysicsSim) {
     ) {
         Surface(
             modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.small,
             color = scheme.surfaceContainerHigh,
         ) {
             Text(
@@ -910,8 +936,8 @@ private fun NativePhysicsSimContent(sim: GenerativeUiWidget.PhysicsSim) {
             )
         }
         FilledTonalIconButton(
-            onClick = { playing = !playing },
-            modifier = Modifier.size(32.dp),
+            onClick = { requested = !playing },
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -920,8 +946,8 @@ private fun NativePhysicsSimContent(sim: GenerativeUiWidget.PhysicsSim) {
             )
         }
         FilledTonalIconButton(
-            onClick = { simTime = 0f; playing = true },
-            modifier = Modifier.size(32.dp),
+            onClick = { simTime = 0f; requested = !reduced && autoPlay },
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
@@ -936,7 +962,8 @@ private fun NativePhysicsSimContent(sim: GenerativeUiWidget.PhysicsSim) {
         modifier = Modifier
             .fillMaxWidth()
             .height(186.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .onGloballyPositioned { onScreen = !it.boundsInWindow().isEmpty }
+            .clip(MaterialTheme.shapes.medium)
             .background(stageBg),
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -1013,6 +1040,7 @@ private fun NativePhysicsSimContent(sim: GenerativeUiWidget.PhysicsSim) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactSimSlider(
     label: String,
@@ -1022,32 +1050,13 @@ private fun CompactSimSlider(
     onChange: (Float) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = scheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(84.dp),
-        )
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = range,
-            modifier = Modifier.weight(1f).height(26.dp),
-        )
-        Text(
-            text = display,
-            style = MaterialTheme.typography.labelSmall,
-            fontFamily = FontFamily.Monospace,
-            color = scheme.primary,
-            modifier = Modifier.width(62.dp),
-        )
+    Column(Modifier.fillMaxWidth()) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            Text(display, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
+                color = scheme.primary)
+        }
+        ValueSlider(label, display, value, range, change = onChange)
     }
 }
 
@@ -1340,8 +1349,8 @@ private fun parseHexColor(hex: String?): Color? {
 
 private fun formatCompactNum(v: Float): String {
     val rounded = v.roundToInt().toFloat()
-    return if (abs(v - rounded) < 0.05f) rounded.toInt().toString() else String.format("%.1f", v)
+    return if (abs(v - rounded) < 0.05f) rounded.toInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
 }
 
-private fun fmt1(v: Float): String = String.format("%.1f", v)
-private fun fmt2(v: Float): String = String.format("%.2f", v)
+private fun fmt1(v: Float): String = String.format(java.util.Locale.US, "%.1f", v)
+private fun fmt2(v: Float): String = String.format(java.util.Locale.US, "%.2f", v)

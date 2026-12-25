@@ -49,30 +49,30 @@ object AppNotificationManager {
 
         val alertsChannel = NotificationChannel(
             CHANNEL_ALERTS,
-            context.getString(R.string.notif_ch_general_name),
+            context.taskResources.getString(R.string.notif_ch_general_name),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = context.getString(R.string.notif_ch_general_desc)
+            description = context.taskResources.getString(R.string.notif_ch_general_desc)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 120, 70, 150)
         }
 
         val approvalChannel = NotificationChannel(
             CHANNEL_APPROVAL,
-            context.getString(R.string.notif_ch_approval_name),
+            context.taskResources.getString(R.string.notif_ch_approval_name),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = context.getString(R.string.notif_ch_approval_desc)
+            description = context.taskResources.getString(R.string.notif_ch_approval_desc)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 160, 90, 160)
         }
 
         val bgChannel = NotificationChannel(
             CHANNEL_BACKGROUND,
-            context.getString(R.string.notif_ch_bg_name),
+            context.taskResources.getString(R.string.notif_ch_bg_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = context.getString(R.string.notif_ch_bg_desc)
+            description = context.taskResources.getString(R.string.notif_ch_bg_desc)
             setShowBadge(false)
         }
 
@@ -104,7 +104,7 @@ object AppNotificationManager {
     private fun postNotification(context: Context, id: Int, notification: Notification) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) throw SecurityException(context.getString(R.string.notif_perm_missing_err))
+        ) throw SecurityException(context.taskResources.getString(R.string.notif_perm_missing_err))
         NotificationManagerCompat.from(context).notify(id, notification)
     }
 
@@ -158,7 +158,7 @@ object AppNotificationManager {
     ): Result<Int> = runCatching {
         ensureChannels(context)
         if (!hasNotificationPermission(context)) {
-            throw SecurityException(context.getString(R.string.notif_perm_missing_err))
+            throw SecurityException(context.taskResources.getString(R.string.notif_perm_missing_err))
         }
 
         val notificationId = idGenerator.incrementAndGet()
@@ -184,10 +184,14 @@ object AppNotificationManager {
     fun buildBackgroundProgressNotification(
         context: Context,
         statusText: String,
+        turnId: String?,
+        supervisingPhone: Boolean = false,
     ): Notification {
         ensureChannels(context)
         val stopIntent = Intent(context, ToolApprovalActionReceiver::class.java).apply {
             action = ToolApprovalActionReceiver.ACTION_STOP_AGENT
+            data = android.net.Uri.Builder().scheme("moonswell").authority("agent-stop")
+                .appendPath(turnId ?: "finished").build()
         }
         val stopPending = PendingIntent.getBroadcast(
             context,
@@ -199,28 +203,51 @@ object AppNotificationManager {
         val builder = NotificationCompat.Builder(context, CHANNEL_BACKGROUND)
             .setSmallIcon(R.drawable.ic_notification_moonswell)
             .setColor(BRAND_ACCENT_COLOR)
-            .setContentTitle(context.getString(R.string.notif_bg_running_title))
+            .setContentTitle(context.taskResources.getString(if (supervisingPhone) R.string.phone_live_title else R.string.notif_bg_running_title))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentText(statusText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setProgress(0, 0, true)
             .setContentIntent(launchMainPendingIntent(context))
-            .addAction(0, context.getString(R.string.chat_stop), stopPending)
+        if (turnId != null) builder.addAction(0, context.taskResources.getString(R.string.chat_stop), stopPending)
 
-        return builder.build()
+        val ordinary = builder.build()
+        if (!supervisingPhone || turnId == null || Build.VERSION.SDK_INT < 36) return ordinary
+        // Never use a Live Update for chat, tool approval or a paused task. Promotion
+        // is optional and must not affect the foreground service or its stop action.
+        return runCatching {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (!hasNotificationPermission(context) || !manager.canPostPromotedNotifications() ||
+                (manager.getNotificationChannel(CHANNEL_BACKGROUND)?.importance ?: 0) < NotificationManager.IMPORTANCE_LOW
+            ) return ordinary
+            requestPhoneUpdate(context, ordinary).takeIf { it.hasPromotableCharacteristics() } ?: ordinary
+        }.getOrDefault(ordinary)
     }
 
-    /**
-     * Posts a high-priority heads-up notification with 3 interactive approval buttons:
-     * Allow Once / Allow Session / Deny.
-     */
+    // Notification.EXTRA_REQUEST_PROMOTED_ONGOING is exposed as a symbol in 36.1.
+    // Use the public extra so this module can still compile against the base API 36 SDK.
+    internal const val REQUEST_PROMOTION = "android.requestPromotedOngoing"
+
+    @androidx.annotation.RequiresApi(36)
+    internal fun requestPhoneUpdate(context: Context, base: Notification): Notification {
+        val builder = Notification.Builder.recoverBuilder(context, base.clone())
+            .setShortCriticalText(context.taskResources.getString(R.string.phone_live_short))
+            .addExtras(android.os.Bundle().apply { putBoolean(REQUEST_PROMOTION, true) })
+        val candidate = builder.build()
+        // Original Android 16.0 required a colorized foreground notification. Later
+        // releases expect a standard background. Always prefer the system default.
+        if (Build.VERSION.SDK_INT_FULL == Build.VERSION_CODES_FULL.BAKLAVA &&
+            !candidate.hasPromotableCharacteristics()
+        ) return builder.setColorized(true).build()
+        return candidate
+    }
+
+    /** A reminder only. All decisions require the current live capsule or chat. */
     fun showToolApprovalNotification(
         context: Context,
         approvalId: String,
-        toolName: String,
-        argumentsJson: String,
-        requiresAppReview: Boolean = false,
     ): Boolean {
         ensureChannels(context)
         if (!hasNotificationPermission(context)) return false
@@ -230,31 +257,11 @@ object AppNotificationManager {
             channel.group?.let { manager.getNotificationChannelGroup(it)?.isBlocked } == true
         ) return false
 
-        val compactArgs = argumentsJson.replace("\n", " ").trim().take(120)
-        val bodyText = if (requiresAppReview) context.getString(R.string.release_approve_app)
-        else if (compactArgs.isNotBlank() && compactArgs != "{}") {
-            context.getString(R.string.notif_approval_body_args, toolName, compactArgs)
-        } else {
-            context.getString(R.string.notif_approval_body_noargs, toolName)
-        }
-
-        fun actionPendingIntent(action: String, reqCode: Int): PendingIntent {
-            val intent = Intent(context, ToolApprovalActionReceiver::class.java).apply {
-                this.action = action
-                putExtra(ToolApprovalActionReceiver.EXTRA_APPROVAL_ID, approvalId)
-            }
-            return PendingIntent.getBroadcast(
-                context,
-                reqCode,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        }
-
+        val bodyText = context.taskResources.getString(R.string.release_approve_app)
         val builder = NotificationCompat.Builder(context, CHANNEL_APPROVAL)
             .setSmallIcon(R.drawable.ic_notification_moonswell)
             .setColor(BRAND_ACCENT_COLOR)
-            .setContentTitle(context.getString(R.string.notif_approval_title, toolName))
+            .setContentTitle(context.taskResources.getString(R.string.phone_waiting))
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -268,12 +275,6 @@ object AppNotificationManager {
                 ),
             )
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        if (!requiresAppReview) {
-            builder.addAction(0, context.getString(R.string.tool_approve_once), actionPendingIntent(ToolApprovalActionReceiver.ACTION_ALLOW_ONCE, 9211))
-                .addAction(0, context.getString(R.string.tool_approve_session), actionPendingIntent(ToolApprovalActionReceiver.ACTION_ALLOW_SESSION, 9212))
-        }
-        builder.addAction(0, context.getString(R.string.tool_deny), actionPendingIntent(ToolApprovalActionReceiver.ACTION_DENY, 9213))
-
         return runCatching {
             postNotification(context, NOTIFICATION_ID_APPROVAL, builder.build())
         }.isSuccess

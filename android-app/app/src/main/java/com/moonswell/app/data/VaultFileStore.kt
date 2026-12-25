@@ -33,6 +33,12 @@ internal class VaultFileStore(private val file: File) {
         return null
     }
 
+    fun protectMigrationSource(encryptedSnapshot: String) {
+        check(writable)
+        val backup = File(file.parentFile, file.name + ".before-102")
+        if (!backup.exists()) atomicReplace(backup, encryptedSnapshot)
+    }
+
     fun save(text: String, migratingCredentials: Boolean = false) {
         check(writable) { "Unreadable vault" }
         // A legacy generation may contain plaintext. Back up the encrypted migration itself.

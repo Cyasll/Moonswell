@@ -54,19 +54,22 @@ val LocalLocalizedResources = staticCompositionLocalOf<android.content.res.Resou
  */
 object AppLocaleManager {
 
+    /** Android's per-app language overrides the phone language, including in service windows. */
+    internal fun systemAppLocale(base: Context): Locale {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val appLocale = runCatching {
+                base.applicationContext.getSystemService(LocaleManager::class.java)?.applicationLocales?.get(0)
+            }.getOrNull()
+            if (appLocale != null) return appLocale
+        }
+        return android.content.res.Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+    }
+
     fun createLocalizedResources(base: Context, language: AppLanguage): android.content.res.Resources {
         return runCatching {
             val cfg = Configuration(base.resources.configuration)
-            if (language == AppLanguage.SYSTEM) {
-                val sysLocales = android.content.res.Resources.getSystem().configuration.locales
-                if (!sysLocales.isEmpty) {
-                    cfg.setLocales(sysLocales)
-                    cfg.setLocale(sysLocales[0])
-                    return@runCatching base.createConfigurationContext(cfg).resources
-                }
-                return@runCatching base.resources
-            }
-            val locale = Locale.forLanguageTag(language.bcp47Tag)
+            val locale = if (language == AppLanguage.SYSTEM) systemAppLocale(base)
+                else Locale.forLanguageTag(language.bcp47Tag)
             cfg.setLocale(locale)
             cfg.setLocales(LocaleList(locale))
             base.createConfigurationContext(cfg).resources
@@ -222,15 +225,15 @@ fun NewSessionWidgetOption.localizedLabel(): String = when (this) {
 @Composable
 fun PermissionTemplate.localizedLabel(): String = when (this) {
     PermissionTemplate.STRICT -> tr(R.string.perm_strict)
-    PermissionTemplate.BALANCED -> tr(R.string.perm_balanced)
-    PermissionTemplate.TURBO -> tr(R.string.perm_turbo)
+    PermissionTemplate.ON_DEMAND -> tr(R.string.perm_balanced)
+    PermissionTemplate.FULL_ACCESS -> tr(R.string.perm_turbo)
 }
 
 @Composable
 fun PermissionTemplate.localizedSummary(): String = when (this) {
     PermissionTemplate.STRICT -> tr(R.string.perm_strict_summary)
-    PermissionTemplate.BALANCED -> tr(R.string.perm_balanced_summary)
-    PermissionTemplate.TURBO -> tr(R.string.perm_turbo_summary)
+    PermissionTemplate.ON_DEMAND -> tr(R.string.perm_balanced_summary)
+    PermissionTemplate.FULL_ACCESS -> tr(R.string.perm_turbo_summary)
 }
 
 @Composable
@@ -306,6 +309,9 @@ fun MemoryCategory.localizedLabel(): String = when (this) {
 
 @Composable
 fun StatsTimeRange.localizedLabel(): String = when (this) {
+    StatsTimeRange.DAY_7 -> tr(R.string.usage_seven)
+    StatsTimeRange.DAY_30 -> tr(R.string.usage_thirty)
+    StatsTimeRange.MONTH_TO_DATE -> tr(R.string.usage_month)
     StatsTimeRange.HOUR_24 -> tr(R.string.stats_range_hour)
     StatsTimeRange.DAY_14 -> tr(R.string.stats_range_day)
     StatsTimeRange.WEEK_12 -> tr(R.string.stats_range_week)
@@ -315,8 +321,9 @@ fun StatsTimeRange.localizedLabel(): String = when (this) {
 @Composable
 fun StatsMetric.localizedLabel(): String = when (this) {
     StatsMetric.TOKENS -> tr(R.string.stats_metric_tokens)
-    StatsMetric.COST -> tr(R.string.stats_metric_cost)
-    StatsMetric.CACHE -> tr(R.string.stats_metric_cache)
+    StatsMetric.COST -> tr(R.string.usage_cost)
+    StatsMetric.REQUESTS -> tr(R.string.usage_requests)
+    StatsMetric.CACHE -> tr(R.string.usage_hit)
 }
 
 @Composable
@@ -416,7 +423,7 @@ fun MentionOption.localizedTitle(): String = when {
 fun MentionOption.localizedSubtitle(): String = when {
     id == "gen_ui" -> tr(R.string.mention_ui_sub)
     id == "web_search" -> tr(R.string.mention_web_sub)
-    id == "phone_use" -> tr(R.string.mention_phone_sub)
+    id == "phone_use" -> tr(if (Build.VERSION.SDK_INT < 34) R.string.phone_manual_short else R.string.mention_phone_sub)
     id == "gallery" -> tr(R.string.mention_gallery_sub)
     id == "subsession" -> tr(R.string.mention_sub_sub)
     id == "memory" -> tr(R.string.mention_mem_sub)
@@ -445,46 +452,49 @@ fun SkillEntry.localizedDescription(): String = when {
 }
 
 @Composable
-fun localizedToolDescription(toolName: String, fallback: String): String = when (toolName) {
-    "web_search" -> tr(R.string.tool_desc_web_search)
-    "web_fetch_page" -> tr(R.string.tool_desc_web_fetch_page)
-    "ui_generative_render" -> tr(R.string.tool_desc_ui_generative_render)
-    "subsession_spawn" -> tr(R.string.tool_desc_subsession_spawn)
-    "session_list_all" -> tr(R.string.tool_desc_session_list_all)
-    "session_read_messages" -> tr(R.string.tool_desc_session_read_messages)
-    "phone_ui_tree" -> tr(R.string.tool_desc_phone_ui_tree)
-    "phone_screenshot" -> tr(R.string.tool_desc_phone_screenshot)
-    "phone_tap_text" -> tr(R.string.tool_desc_phone_tap_text)
-    "phone_tap" -> tr(R.string.tool_desc_phone_tap)
-    "phone_swipe" -> tr(R.string.tool_desc_phone_swipe)
-    "phone_type_text" -> tr(R.string.tool_desc_phone_type_text)
-    "phone_global_action" -> tr(R.string.tool_desc_phone_global_action)
-    "phone_wait" -> tr(R.string.tool_desc_phone_wait)
-    "phone_request_user_handoff" -> tr(R.string.tool_desc_phone_request_user_handoff)
-    "device_flashlight" -> tr(R.string.tool_desc_device_flashlight)
-    "device_connectivity_panel" -> tr(R.string.tool_desc_device_connectivity_panel)
-    "device_status" -> tr(R.string.tool_desc_device_status)
-    "device_list_apps" -> tr(R.string.tool_desc_device_list_apps)
-    "device_launch_app" -> tr(R.string.tool_desc_device_launch_app)
-    "gallery_search_media" -> tr(R.string.tool_desc_gallery_search_media)
-    "gallery_inspect_media" -> tr(R.string.tool_desc_gallery_inspect_media)
-    "send_test_notification" -> tr(R.string.tool_desc_send_test_notification)
-    "skill_list" -> tr(R.string.tool_desc_skill_list)
-    "skill_read" -> tr(R.string.tool_desc_skill_read)
-    "skill_create_or_update" -> tr(R.string.tool_desc_skill_create_or_update)
-    "agents_md_list" -> tr(R.string.tool_desc_agents_md_list)
-    "agents_md_read" -> tr(R.string.tool_desc_agents_md_read)
-    "agents_md_write" -> tr(R.string.tool_desc_agents_md_write)
-    "memory_list" -> tr(R.string.tool_desc_memory_list)
-    "memory_read" -> tr(R.string.tool_desc_memory_read)
-    "memory_upsert" -> tr(R.string.tool_desc_memory_upsert)
-    "memory_link" -> tr(R.string.tool_desc_memory_link)
-    "memory_delete" -> tr(R.string.tool_desc_memory_delete)
-    "memory_append" -> tr(R.string.tool_desc_memory_append)
-    "memory_replace" -> tr(R.string.tool_desc_memory_replace)
-    "mcp_install_from_github" -> tr(R.string.tool_desc_mcp_install_from_github)
-    "mcp_list_managed_archives" -> tr(R.string.tool_desc_mcp_list_managed_archives)
-    "pricing_sync_online" -> tr(R.string.tool_desc_pricing_sync_online)
-    "pricing_set_override" -> tr(R.string.tool_desc_pricing_set_override)
-    else -> fallback
+fun localizedToolDescription(toolName: String, fallback: String) = toolDescriptionId(toolName)?.let { tr(it) } ?: fallback
+
+@StringRes
+internal fun toolDescriptionId(toolName: String): Int? = when (toolName) {
+    "web_search" -> R.string.tool_desc_web_search
+    "web_fetch_page" -> R.string.tool_desc_web_fetch_page
+    "ui_generative_render" -> R.string.tool_desc_ui_generative_render
+    "subsession_spawn" -> R.string.tool_desc_subsession_spawn
+    "session_list_all" -> R.string.tool_desc_session_list_all
+    "session_read_messages" -> R.string.tool_desc_session_read_messages
+    "phone_ui_tree" -> R.string.tool_desc_phone_ui_tree
+    "phone_screenshot" -> R.string.tool_desc_phone_screenshot
+    "phone_tap_text" -> R.string.tool_desc_phone_tap_text
+    "phone_tap" -> R.string.tool_desc_phone_tap
+    "phone_swipe" -> R.string.tool_desc_phone_swipe
+    "phone_type_text" -> R.string.tool_desc_phone_type_text
+    "phone_global_action" -> R.string.tool_desc_phone_global_action
+    "phone_wait" -> R.string.tool_desc_phone_wait
+    "phone_request_user_handoff" -> R.string.tool_desc_phone_request_user_handoff
+    "device_flashlight" -> R.string.tool_desc_device_flashlight
+    "device_connectivity_panel" -> R.string.tool_desc_device_connectivity_panel
+    "device_status" -> R.string.tool_desc_device_status
+    "device_list_apps" -> R.string.tool_desc_device_list_apps
+    "device_launch_app" -> R.string.tool_desc_device_launch_app
+    "gallery_search_media" -> R.string.tool_desc_gallery_search_media
+    "gallery_inspect_media" -> R.string.tool_desc_gallery_inspect_media
+    "send_test_notification" -> R.string.tool_desc_send_test_notification
+    "skill_list" -> R.string.tool_desc_skill_list
+    "skill_read" -> R.string.tool_desc_skill_read
+    "skill_create_or_update" -> R.string.tool_desc_skill_create_or_update
+    "agents_md_list" -> R.string.tool_desc_agents_md_list
+    "agents_md_read" -> R.string.tool_desc_agents_md_read
+    "agents_md_write" -> R.string.tool_desc_agents_md_write
+    "memory_list" -> R.string.tool_desc_memory_list
+    "memory_read" -> R.string.tool_desc_memory_read
+    "memory_upsert" -> R.string.tool_desc_memory_upsert
+    "memory_link" -> R.string.tool_desc_memory_link
+    "memory_delete" -> R.string.tool_desc_memory_delete
+    "memory_append" -> R.string.tool_desc_memory_append
+    "memory_replace" -> R.string.tool_desc_memory_replace
+    "mcp_install_from_github" -> R.string.tool_desc_mcp_install_from_github
+    "mcp_list_managed_archives" -> R.string.tool_desc_mcp_list_managed_archives
+    "pricing_sync_online" -> R.string.tool_desc_pricing_sync_online
+    "pricing_set_override" -> R.string.tool_desc_pricing_set_override
+    else -> null
 }

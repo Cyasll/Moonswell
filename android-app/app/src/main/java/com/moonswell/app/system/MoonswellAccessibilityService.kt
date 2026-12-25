@@ -21,6 +21,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.moonswell.app.MainActivity
+import com.moonswell.app.harness.PendingToolApproval
+import com.moonswell.app.harness.HoldReason
 import com.moonswell.app.R
 import com.moonswell.app.data.AppSettingsRepository
 import com.moonswell.app.data.PhoneCursorStyle
@@ -55,7 +57,35 @@ enum class UserHandoffDecision {
 }
 
 /** Limits an approved operation to the app the user was looking at when review began. */
-internal class ApprovedPhoneWindow(val packageName: String) : AbstractCoroutineContextElement(Key) {
+internal data class PhoneTarget(val packageName: String, val window: Int, val page: Int)
+/** Require a continuously stable target, not an arbitrary delay after launch. */
+internal class LaunchTarget(private val expectedPackage: String) {
+    private var last: PhoneTarget? = null
+    private var since = 0L
+    private var samples = 0
+
+    fun observe(target: PhoneTarget?, now: Long): PhoneTarget? {
+        if (target == null || target.packageName != expectedPackage) {
+            last = null
+            samples = 0
+            return null
+        }
+        if (target != last || now < since) {
+            last = target
+            since = now
+            samples = 1
+            return null
+        }
+        samples++
+        return target.takeIf { samples >= 3 && now - since >= 600L }
+    }
+}
+
+internal class ApprovedPhoneWindow(
+    val target: PhoneTarget?,
+    val authorized: () -> Boolean,
+    val allowReadAfter: () -> Boolean,
+) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<ApprovedPhoneWindow>
 }
 
@@ -101,10 +131,61 @@ class MoonswellAccessibilityService : AccessibilityService() {
         @Volatile
         private var activeTurnId: String? = null
 
+        // Showing an approval alone never starts supervised phone control.
+        @Volatile
+        private var supervisedTurnId: String? = null
+
+        internal fun supervising(turnId: String?): Boolean =
+            turnId != null && turnId == supervisedTurnId && turnId == activeTurnId &&
+                _phoneUseActive.value && isEnabled() && !isAbortedForActiveTurn()
+
         @Volatile
         private var abortedTurnId: String? = null
 
         fun foregroundPackage(): String? = instance?.rootInActiveWindow?.packageName?.toString()
+
+        /** Local only. A pending approval is tied to a specific visible hierarchy, never just the app label. */
+        internal fun currentTarget(): PhoneTarget? {
+            val service = instance ?: return null
+            if (!service.getSystemService(android.os.PowerManager::class.java).isInteractive ||
+                service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return null
+            val root = service.rootInActiveWindow ?: return null
+            val pkg = root.packageName?.toString() ?: return null
+            if (Build.VERSION.SDK_INT < 34 || pkg == service.packageName) {
+                return PhoneTarget(pkg, root.windowId, 0)
+            }
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(root)
+            var fingerprint = 17
+            var seen = 0
+            val rect = Rect()
+            while (queue.isNotEmpty() && seen++ < 160) {
+                val node = queue.removeFirst()
+                node.getBoundsInScreen(rect)
+                fingerprint = fingerprint * 31 + rect.hashCode()
+                fingerprint = fingerprint * 31 + node.className?.toString().hashCode()
+                if (!node.isPassword && !node.isAccessibilityDataSensitive) {
+                    fingerprint = fingerprint * 31 + node.text?.toString().hashCode()
+                    fingerprint = fingerprint * 31 + node.contentDescription?.toString().hashCode()
+                }
+                for (i in 0 until node.childCount.coerceAtMost(160 - queue.size)) node.getChild(i)?.let(queue::add)
+            }
+            return PhoneTarget(pkg, root.windowId, fingerprint)
+        }
+
+        /** A launch acknowledgement is not a content grant. Inspect only when an eligible phone
+         * tool follows, and bind it to the requested app after the activity enters a stable frame. */
+        internal suspend fun targetAfterLaunch(expected: String): PhoneTarget? = withTimeoutOrNull(4_000L) {
+            val settling = LaunchTarget(expected)
+            var stable: PhoneTarget? = null
+            while (stable == null) {
+                if (!isEnabled() || isAbortedForActiveTurn()) return@withTimeoutOrNull null
+                val current = if (foregroundPackage() == expected) currentTarget() else null
+                stable = settling.observe(current, android.os.SystemClock.elapsedRealtime())
+                if (stable == null) delay(160L)
+            }
+            stable
+        }
 
         suspend fun awaitApprovedApp(expected: String): Boolean = withTimeoutOrNull(3_000L) {
             while (foregroundPackage() != expected) delay(50L)
@@ -116,6 +197,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
         /** Called automatically at the start of every new turn or session switch to disarm prior Kill Switch abort. */
         fun resetForNewTurn(sessionId: String?, turnId: String?) {
             activeSessionId = sessionId
+            supervisedTurnId = null
             activeTurnId = turnId
             abortedTurnId = null
             lastInterruptReason = null
@@ -155,17 +237,15 @@ class MoonswellAccessibilityService : AccessibilityService() {
             runCatching { context.applicationContext.startActivity(intent) }
         }
 
-        fun showApprovalReminder(approvalId: String): Boolean {
+        internal fun showApprovalReminder(pending: PendingToolApproval): Boolean {
             val service = instance ?: return false
-            if (!service.getSystemService(android.os.PowerManager::class.java).isInteractive ||
-                service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
-            ) return false
-            return service.overlayController?.showApprovalReminder(approvalId) {
-                val pending = AgentExecutionManager.state.value.pendingApproval
-                if (pending?.id == approvalId) {
-                    runCatching { service.startActivity(MainActivity.reviewApprovalIntent(service, approvalId)) }
-                }
-            } ?: false
+            val shown = service.overlayController?.approval(pending) == true
+            if (shown && pending.request?.phone == true) _phoneUseActive.value = true
+            return shown
+        }
+
+        internal fun approvalFeedback(id: String, label: Int) {
+            instance?.overlayController?.approvalFeedback(id, label)
         }
 
         fun hideApprovalReminder() {
@@ -175,20 +255,25 @@ class MoonswellAccessibilityService : AccessibilityService() {
         private fun beginPhoneUseSession(statusText: String, provider: ProviderType?) {
             val svc = instance ?: return
             _phoneUseActive.value = true
+            if (supervisedTurnId != activeTurnId) {
+                supervisedTurnId = activeTurnId
+                AgentForegroundService.refreshPhoneStatus()
+            }
             svc.overlayController?.show(statusText, provider)
         }
 
-        fun endPhoneUseSession() {
+        fun endPhoneUseSession(result: String? = null) {
+            supervisedTurnId = null
             _phoneUseActive.value = false
             lastSensitiveScreen = SensitiveScreenResult(false)
             activeHandoffDeferred?.complete(UserHandoffDecision.ABORT)
             activeHandoffDeferred = null
-            instance?.overlayController?.hide()
+            instance?.overlayController?.hide(result = result)
         }
 
         fun triggerEmergencyKill(
             context: Context,
-            reason: String = context.getString(R.string.chat_user_stopped_reason),
+            reason: String = context.taskResources.getString(R.string.chat_user_stopped_reason),
             returnToApp: Boolean = true,
         ) {
             abortedTurnId = activeTurnId ?: "manual_kill"
@@ -215,7 +300,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
         }
 
         private fun abortedFailure(): Result<Nothing> {
-            val reason = lastInterruptReason ?: instance?.getString(R.string.chat_user_stopped_reason) ?: "Phone Use stopped."
+            val reason = lastInterruptReason ?: instance?.taskResources?.getString(R.string.chat_user_stopped_reason) ?: "Phone Use stopped."
             return Result.failure(IllegalStateException(reason))
         }
 
@@ -227,20 +312,8 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 IllegalStateException("Moonswell Phone Use 无障碍服务未开启，请先在「会话权限菜单 → 手机系统权限」开启无障碍服务。"),
             )
             if (isAbortedForActiveTurn()) return abortedFailure()
-            beginPhoneUseSession(svc.getString(R.string.phone_status_read), provider)
+            beginPhoneUseSession(svc.taskResources.getString(R.string.phone_status_read), provider)
             return svc.readUiTreeInternal(maxNodes).map { json.encodeToString(it) }
-        }
-
-        suspend fun captureUiAfterAppLaunch(
-            provider: ProviderType? = ProviderType.GOOGLE,
-            settleMs: Long = 750L,
-        ): JsonObject? {
-            val svc = instance ?: return null
-            if (isAbortedForActiveTurn()) return null
-            delay(settleMs)
-            if (isAbortedForActiveTurn()) return null
-            beginPhoneUseSession(svc.getString(R.string.phone_status_read), provider)
-            return svc.readUiTreeInternal(maxNodes = 48).getOrNull()
         }
 
         suspend fun captureScreenForVision(
@@ -250,7 +323,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 IllegalStateException("Moonswell Phone Use 无障碍服务未开启，请先在「会话权限菜单 → 手机系统权限」开启无障碍服务。"),
             )
             if (isAbortedForActiveTurn()) return abortedFailure()
-            beginPhoneUseSession(svc.getString(R.string.phone_status_capture), provider)
+            beginPhoneUseSession(svc.taskResources.getString(R.string.phone_status_capture), provider)
             return svc.takeScreenshotInternal()
         }
 
@@ -266,9 +339,9 @@ class MoonswellAccessibilityService : AccessibilityService() {
             )
             if (isAbortedForActiveTurn()) return abortedFailure()
             val status = if (label.isNullOrBlank()) {
-                svc.getString(R.string.phone_status_tap)
+                svc.taskResources.getString(R.string.phone_status_tap)
             } else {
-                svc.getString(R.string.overlay_tapping_label, label)
+                svc.taskResources.getString(R.string.overlay_tapping_label, label)
             }
             beginPhoneUseSession(status, provider)
             return svc.tapInternal(x, y, label, includeUiAfter)
@@ -286,7 +359,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
             if (isAbortedForActiveTurn()) return abortedFailure()
             val cleanQuery = query.trim()
             if (cleanQuery.isEmpty()) return Result.failure(IllegalArgumentException("缺少目标控件文本 query"))
-            beginPhoneUseSession(svc.getString(R.string.phone_status_find, cleanQuery), provider)
+            beginPhoneUseSession(svc.taskResources.getString(R.string.phone_status_find, cleanQuery), provider)
             return svc.tapByTextInternal(cleanQuery, occurrence.coerceAtLeast(1), includeUiAfter)
         }
 
@@ -303,7 +376,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 IllegalStateException("Moonswell Phone Use 无障碍服务未开启，请先开启无障碍服务。"),
             )
             if (isAbortedForActiveTurn()) return abortedFailure()
-            beginPhoneUseSession(svc.getString(R.string.overlay_swiping), provider)
+            beginPhoneUseSession(svc.taskResources.getString(R.string.overlay_swiping), provider)
             return svc.swipeInternal(x1, y1, x2, y2, durationMs, includeUiAfter)
         }
 
@@ -316,7 +389,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 IllegalStateException("Moonswell Phone Use 无障碍服务未开启，请先开启无障碍服务。"),
             )
             if (isAbortedForActiveTurn()) return abortedFailure()
-            beginPhoneUseSession(svc.getString(R.string.phone_status_type), provider)
+            beginPhoneUseSession(svc.taskResources.getString(R.string.phone_status_type), provider)
             return svc.typeTextInternal(text, includeUiAfter)
         }
 
@@ -329,7 +402,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 IllegalStateException("Moonswell Phone Use 无障碍服务未开启，请先开启无障碍服务。"),
             )
             if (isAbortedForActiveTurn()) return abortedFailure()
-            beginPhoneUseSession(svc.getString(R.string.phone_status_system_action), provider)
+            beginPhoneUseSession(svc.taskResources.getString(R.string.phone_status_system_action), provider)
             return svc.globalActionInternal(action, includeUiAfter)
         }
 
@@ -343,7 +416,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
             )
             if (isAbortedForActiveTurn()) return abortedFailure()
             val safeMs = waitMs.coerceIn(200L, 6000L)
-            beginPhoneUseSession(svc.getString(R.string.phone_status_wait), provider)
+            beginPhoneUseSession(svc.taskResources.getString(R.string.phone_status_wait), provider)
             delay(safeMs)
             if (isAbortedForActiveTurn()) return abortedFailure()
             return svc.wrapActionResult("已等待 ${safeMs}ms。", includeUiAfter)
@@ -358,31 +431,36 @@ class MoonswellAccessibilityService : AccessibilityService() {
             instruction: String,
             reason: String = "other",
             provider: ProviderType? = ProviderType.GOOGLE,
+            readAfter: Boolean = false,
         ): Result<String> {
             val svc = instance ?: return Result.failure(
                 IllegalStateException("Moonswell Phone Use 无障碍服务未开启，请先开启无障碍服务。"),
             )
             if (isAbortedForActiveTurn()) return abortedFailure()
 
-            val handoffTurn = activeTurnId
+            val gate = coroutineContext[ApprovedPhoneWindow] ?: return abortedFailure()
+            if (gate.target == null || !gate.authorized()) return abortedFailure()
+            val handoffTurn = activeTurnId ?: return abortedFailure()
             val handoffSession = activeSessionId
-            val reasonLabel = svc.getString(when (reason.trim().lowercase()) {
+            val reasonLabel = svc.taskResources.getString(if (Build.VERSION.SDK_INT < 34) R.string.phone_manual_title else when (reason.trim().lowercase()) {
                 "password" -> R.string.release_reason_password
                 "payment" -> R.string.release_reason_payment
                 "captcha", "otp" -> R.string.release_reason_verify
                 "login" -> R.string.release_reason_login
                 "confirm" -> R.string.release_reason_confirm
-                else -> R.string.release_reason_protected
+                "protected" -> R.string.release_reason_protected
+                else -> R.string.phone_step_manual
             })
-            val cleanInstruction = instruction.trim().ifBlank { svc.getString(R.string.overlay_handoff_default_instr) }
+            val cleanInstruction = DeviceControlManager.reviewLine(instruction, 280).ifBlank {
+                svc.taskResources.getString(if (Build.VERSION.SDK_INT < 34) R.string.phone_manual_body else R.string.phone_handoff_resume)
+            }
 
+            supervisedTurnId = null
             _phoneUseActive.value = true
-            val deferred = CompletableDeferred<UserHandoffDecision>()
-            activeHandoffDeferred = deferred
 
             AgentForegroundService.startOrUpdate(
                 svc.applicationContext,
-                svc.getString(R.string.overlay_handoff_title, reasonLabel),
+                R.string.phone_handoff_notice,
             )
             runCatching {
                 @Suppress("DEPRECATION")
@@ -390,18 +468,43 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 vib?.vibrate(VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE))
             }
 
-            svc.overlayController?.showUserHandoff(
-                instruction = cleanInstruction,
-                reasonLabel = reasonLabel,
-                provider = provider,
-                onContinue = { deferred.complete(UserHandoffDecision.CONTINUE) },
-                onAbort = { deferred.complete(UserHandoffDecision.ABORT) },
-            )
-
+            if (!AgentExecutionManager.userHandoff(handoffTurn, true)) return abortedFailure()
             val decision = try {
-                withTimeoutOrNull(600_000L) { deferred.await() }
+                withTimeoutOrNull<UserHandoffDecision>(600_000L) {
+                    var reminder = cleanInstruction
+                    var resolved: UserHandoffDecision? = null
+                    while (resolved == null) {
+                        if (isAbortedForActiveTurn() || instance !== svc || handoffTurn != activeTurnId) {
+                            return@withTimeoutOrNull UserHandoffDecision.ABORT
+                        }
+                        val panel = svc.overlayController ?: return@withTimeoutOrNull UserHandoffDecision.ABORT
+                        val deferred = CompletableDeferred<UserHandoffDecision>()
+                        activeHandoffDeferred = deferred
+                        panel.showUserHandoff(
+                            instruction = reminder, reasonLabel = reasonLabel, provider = provider,
+                            onContinue = { deferred.complete(UserHandoffDecision.CONTINUE) },
+                            onAbort = { deferred.complete(UserHandoffDecision.ABORT) },
+                        )
+                        val answer = try {
+                            deferred.await()
+                        } finally {
+                            if (activeHandoffDeferred === deferred) activeHandoffDeferred = null
+                        }
+                        if (answer == UserHandoffDecision.ABORT) return@withTimeoutOrNull answer
+                        delay(320L)
+                        if (!gate.authorized()) return@withTimeoutOrNull UserHandoffDecision.ABORT
+                        // The acknowledgement does not authorize a new page. Only inspect sensitivity
+                        // locally, without relaying any labels, pixels or credentials while protected.
+                        val sameApp = foregroundPackage() == gate.target.packageName
+                        val ready = sameApp && (Build.VERSION.SDK_INT < 34 ||
+                            runCatching { svc.readableWindow() != null }.getOrDefault(false))
+                        if (ready) resolved = answer
+                        else reminder = svc.taskResources.getString(if (sameApp) R.string.phone_still_private else R.string.phone_return_first)
+                    }
+                    resolved
+                }
             } finally {
-                if (activeHandoffDeferred === deferred) activeHandoffDeferred = null
+                AgentExecutionManager.userHandoff(handoffTurn, false)
             }
 
             if (handoffTurn != activeTurnId || handoffSession != activeSessionId || isAbortedForActiveTurn()) {
@@ -409,14 +512,14 @@ class MoonswellAccessibilityService : AccessibilityService() {
             }
             return when (decision) {
                 UserHandoffDecision.CONTINUE -> {
-                    AgentForegroundService.startOrUpdate(svc.applicationContext, svc.getString(R.string.overlay_resuming))
-                    // Clear prior sensitive screen flag briefly; fresh ui_after will re-evaluate!
+                    AgentForegroundService.startOrUpdate(svc.applicationContext, R.string.overlay_resuming)
+                    svc.overlayController?.exitUserHandoff()
                     lastSensitiveScreen = SensitiveScreenResult(false)
-                    delay(380L)
-                    val uiAfter = svc.readUiTreeInternal(maxNodes = 48).getOrNull()
+                    val uiAfter = if (Build.VERSION.SDK_INT >= 34 && readAfter && gate.allowReadAfter())
+                        svc.readUiTreeInternal(maxNodes = 48).getOrNull() else null
                     val payload = buildJsonObject {
                         put("status", "continued_by_user")
-                        put("action_result", "用户已完成手动操作（$reasonLabel）并点击继续，请结合最新 ui_after 继续完成后续任务。")
+                        put("action_result", svc.taskResources.getString(if (uiAfter == null) R.string.phone_manual_result else R.string.phone_manual_read_result))
                         if (uiAfter != null) {
                             put("ui_after", uiAfter)
                         }
@@ -425,12 +528,13 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 }
 
                 UserHandoffDecision.ABORT -> {
-                    val abortReason = svc.getString(R.string.phone_handoff_stopped)
-                    abortedTurnId = handoffTurn ?: "manual_handoff"
+                    val abortReason = svc.taskResources.getString(R.string.phone_handoff_stopped)
+                    abortedTurnId = handoffTurn
                     lastInterruptReason = abortReason
                     _phoneUseActive.value = false
                     svc.overlayController?.hide(immediate = true)
                     returnToMoonswellApp(svc.applicationContext)
+                    AgentExecutionManager.stopActiveTurn(svc, abortReason, handoffTurn)
                     val payload = buildJsonObject {
                         put("status", "aborted_by_user")
                         put("interrupt_reason", abortReason)
@@ -440,11 +544,12 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 }
 
                 null -> {
-                    val timeoutReason = svc.getString(R.string.phone_handoff_timeout)
-                    abortedTurnId = handoffTurn ?: "handoff_timeout"
+                    val timeoutReason = svc.taskResources.getString(R.string.phone_handoff_timeout)
+                    abortedTurnId = handoffTurn
                     lastInterruptReason = timeoutReason
                     svc.overlayController?.exitUserHandoff()
-                    svc.overlayController?.hide()
+                    svc.overlayController?.hide(result = timeoutReason)
+                    AgentExecutionManager.stopActiveTurn(svc, timeoutReason, handoffTurn)
                     _phoneUseActive.value = false
                     val payload = buildJsonObject {
                         put("status", "timeout")
@@ -474,7 +579,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 if (_phoneUseActive.value) {
                     triggerEmergencyKill(
                         context = this@MoonswellAccessibilityService,
-                        reason = getString(R.string.phone_status_screen_off),
+                        reason = taskResources.getString(R.string.phone_status_screen_off),
                         returnToApp = false,
                     )
                 } else {
@@ -501,6 +606,11 @@ class MoonswellAccessibilityService : AccessibilityService() {
         }.apply {
             setCursorAppearance(savedStyle, savedPath, savedHotX, savedHotY)
         }
+        val running = AgentExecutionManager.state.value
+        if (running.paused == HoldReason.DISCONNECTED && running.pendingMessageId == activeTurnId && running.isRunning) {
+            _phoneUseActive.value = true
+            overlayController?.show(taskResources.getString(R.string.task_paused), null)
+        }
         runCatching {
             val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -516,9 +626,16 @@ class MoonswellAccessibilityService : AccessibilityService() {
         // Lightweight passive observation; heavy reads happen only on explicit Agent tool invocation.
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        overlayController?.onConfigurationChanged()
+    }
+
     override fun onInterrupt() {
-        lastInterruptReason = getString(R.string.phone_status_interrupted)
-        endPhoneUseSession()
+        if (instance !== this) return
+        lastInterruptReason = taskResources.getString(R.string.phone_status_interrupted)
+        if (_phoneUseActive.value) AgentExecutionManager.pause(this,HoldReason.DISCONNECTED)
+        endPhoneUseSession(lastInterruptReason)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -533,17 +650,19 @@ class MoonswellAccessibilityService : AccessibilityService() {
 
     private fun teardown() {
         runCatching { unregisterReceiver(screenOffReceiver) }
+        overlayController?.close()
+        overlayController = null
+        // A delayed onDestroy on an old instance must not clear a newer connection.
+        if (instance !== this) return
+        com.moonswell.app.harness.SessionGrants.clearPhoneGrants()
+        if (_phoneUseActive.value) AgentExecutionManager.pause(this, HoldReason.DISCONNECTED)
         activeHandoffDeferred?.complete(UserHandoffDecision.ABORT)
         activeHandoffDeferred = null
-        overlayController?.hide(immediate = true)
-        overlayController?.hideApprovalReminder()
-        overlayController = null
         _phoneUseActive.value = false
         _serviceConnected.value = false
-        if (instance === this) {
-            instance = null
-            AgentExecutionManager.refreshApprovalReminder(this)
-        }
+        supervisedTurnId = null
+        instance = null
+        AgentExecutionManager.refreshApprovalReminder(this)
     }
 
     private fun physicalScreenSize(): Pair<Int, Int> {
@@ -565,13 +684,14 @@ class MoonswellAccessibilityService : AccessibilityService() {
         maxAttempts: Int = 6,
         intervalMs: Long = 180L,
     ): AccessibilityNodeInfo? {
-        val expected = coroutineContext[ApprovedPhoneWindow]?.packageName
+        val gate = coroutineContext[ApprovedPhoneWindow]
+        val expected = gate?.target?.packageName
         repeat(maxAttempts) { attempt ->
-            if (isAbortedForActiveTurn()) return null
+            if (isAbortedForActiveTurn() || gate?.authorized?.invoke() == false) return null
             val root = rootInActiveWindow
             if (root != null) {
                 check(expected == null || root.packageName?.toString() == expected) {
-                    getString(R.string.release_return_target)
+                    taskResources.getString(R.string.release_return_target)
                 }
                 return root
             }
@@ -581,7 +701,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
     }
 
     private suspend fun wrapActionResult(message: String, includeUiAfter: Boolean): Result<String> {
-        if (!includeUiAfter || isAbortedForActiveTurn()) {
+        if (!includeUiAfter || isAbortedForActiveTurn() || coroutineContext[ApprovedPhoneWindow]?.allowReadAfter?.invoke() != true) {
             return Result.success(message)
         }
         val uiAfter = readUiTreeInternal(maxNodes = 44).getOrNull()
@@ -596,6 +716,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
 
     private suspend fun readUiTreeInternal(maxNodes: Int): Result<JsonObject> = withContext(Dispatchers.Default) {
         runCatching {
+            if (Build.VERSION.SDK_INT < 34) return@runCatching protectedTree(PhoneUseGuard.unavailable)
             val root = awaitActiveRoot() ?: return@runCatching protectedTree(PhoneUseGuard.unavailable)
             val snapshot = inspectTree(root, maxNodes)
             if (!snapshot.first.isSensitive &&
@@ -658,7 +779,11 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 }
                 for (index in 0 until node.childCount) {
                     if (queue.size >= 1200) { privateField = true; break }
-                    node.getChild(index)?.let { queue.add(it) }
+                    // A protected or stale child may be withheld by Android. Never accept a
+                    // partial tree as evidence that automation or capture is safe.
+                    val child = node.getChild(index)
+                    if (child == null) { privateField = true; break }
+                    queue.add(child)
                 }
                 if (privateField) break
             }
@@ -695,6 +820,10 @@ class MoonswellAccessibilityService : AccessibilityService() {
     }
 
     private suspend fun readableWindow(probeSecure: Boolean = true): Int? {
+        if (Build.VERSION.SDK_INT < 34) {
+            lastSensitiveScreen = PhoneUseGuard.unavailable
+            return null
+        }
         val root = awaitActiveRoot() ?: run {
             lastSensitiveScreen = PhoneUseGuard.unavailable
             return null
@@ -702,7 +831,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
         val result = inspectTree(root, 0).first
         lastSensitiveScreen = result
         if (result.isSensitive || isAbortedForActiveTurn()) return null
-        if (Build.VERSION.SDK_INT < 34 || (probeSecure && !allowsWindowCapture(root.windowId)) ||
+        if ((probeSecure && !allowsWindowCapture(root.windowId)) ||
             rootInActiveWindow?.windowId != root.windowId) {
             lastSensitiveScreen = PhoneUseGuard.unavailable
             return null
@@ -748,7 +877,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
                     node.getChild(i)?.let { queue.add(it) }
                 }
             }
-            val list = if (exactMatches.isNotEmpty()) exactMatches else partialMatches
+            val list = if (exactMatches.isNotEmpty() || com.moonswell.app.harness.ToolAccess.navigationLabel(query)) exactMatches else partialMatches
             list.getOrNull(occurrence - 1) ?: list.firstOrNull()
         } ?: return Result.failure(
             IllegalStateException("当前界面未找到包含「$query」的可见控件，可调用 phone_ui_tree 或 phone_screenshot 检查界面。"),
@@ -855,11 +984,14 @@ class MoonswellAccessibilityService : AccessibilityService() {
         val path = Path().apply { moveTo(safeX, safeY) }
         val stroke = GestureDescription.StrokeDescription(path, 0L, 65L)
         // Layer 2 anti-self-tap: make Kill Switch non-touchable during synthetic gesture injection!
-        overlayController?.setKillPillTouchableSync(false)
+        val overlay = overlayController
+        if (overlay?.setGesturePassThrough(true) != true) {
+            return Result.failure(IllegalStateException(taskResources.getString(R.string.task_target_changed)))
+        }
         val ok = try {
             dispatchGestureSuspend(GestureDescription.Builder().addStroke(stroke).build())
         } finally {
-            overlayController?.setKillPillTouchableSync(true)
+            overlay.setGesturePassThrough(false)
         }
         delay(420L)
         if (isAbortedForActiveTurn()) return abortedFailure()
@@ -896,11 +1028,14 @@ class MoonswellAccessibilityService : AccessibilityService() {
             lineTo(ex, ey)
         }
         val stroke = GestureDescription.StrokeDescription(path, 0L, dur)
-        overlayController?.setKillPillTouchableSync(false)
+        val overlay = overlayController
+        if (overlay?.setGesturePassThrough(true) != true) {
+            return Result.failure(IllegalStateException(taskResources.getString(R.string.task_target_changed)))
+        }
         val ok = try {
             dispatchGestureSuspend(GestureDescription.Builder().addStroke(stroke).build())
         } finally {
-            overlayController?.setKillPillTouchableSync(true)
+            overlay.setGesturePassThrough(false)
         }
         delay(420L)
         if (isAbortedForActiveTurn()) return abortedFailure()
@@ -927,6 +1062,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
                 val args = Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
                 }
+                verifyDispatch()
                 val ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
                 check(ok) { "向输入框写入文本失败（若为安全密码框，请调用 phone_request_user_handoff 请用户手动输入）" }
                 "Text entered."
@@ -952,6 +1088,7 @@ class MoonswellAccessibilityService : AccessibilityService() {
                     "quick_settings", "qs" -> GLOBAL_ACTION_QUICK_SETTINGS
                     else -> error("不支持的系统全局动作：$action（支持 back/home/recents/notifications/quick_settings）")
                 }
+                verifyDispatch()
                 val ok = performGlobalAction(code)
                 check(ok) { "执行全局动作失败：$action" }
                 "已执行系统动作：$action"
@@ -962,8 +1099,17 @@ class MoonswellAccessibilityService : AccessibilityService() {
         return wrapActionResult(msg, includeUiAfter)
     }
 
+    private suspend fun verifyDispatch() {
+        val gate = coroutineContext[ApprovedPhoneWindow] ?: error(taskResources.getString(R.string.task_blocked))
+        val target = currentTarget()
+        check(gate.authorized() && !isAbortedForActiveTurn() && target != null &&
+            target.packageName != packageName && gate.target == target &&
+            AgentExecutionManager.state.value.pendingApproval == null) { taskResources.getString(R.string.task_target_changed) }
+    }
+
     private suspend fun dispatchGestureSuspend(gesture: GestureDescription): Boolean =
         withTimeoutOrNull(3500L) {
+            verifyDispatch()
             suspendCancellableCoroutine { cont ->
                 val accepted = dispatchGesture(
                     gesture,
